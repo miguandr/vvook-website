@@ -6,11 +6,13 @@ import gsap from "gsap";
 import Image from "next/image";
 import InstagramIcon from "@/components/InstagramIcon";
 import { urlFor } from "@/sanity/lib/image";
+import { useSwipeNavigation } from "@/hooks/useSwipeNavigation";
+
 
 type SanityImage = Parameters<typeof urlFor>[0] & { _key?: string };
 
 const THUMB_BASE_CSS = "clamp(60px, 40px + 7.5vw, 162px)";
-const OVERLAP_CSS = "clamp(-36px, -63.6px + 4.8vw, -5px)";
+const OVERLAP_CSS = "clamp(-36px, -63.6px + 4.8vw, -10px)";
 const MAIN_HEIGHT_CSS = "clamp(480px, calc(100vh - 120px), 700px)";
 const MAIN_ASPECT = 900 / 1222;
 const THUMB_ASPECT = 300 / 500;
@@ -31,12 +33,15 @@ export default function GalleryCoverflow({
 	photos,
 	name,
 	instagram,
+	initialIndex = 0,
 }: {
 	photos: SanityImage[];
 	name: string;
 	instagram?: string;
+	initialIndex?: number;
 }) {
-	const [current, setCurrent] = useState(0);
+	const [current, setCurrent] = useState(initialIndex);
+	const currentRef = useRef(initialIndex);
 	const [mainW, setMainW] = useState(0);
 	const stageRef = useRef<HTMLDivElement>(null);
 	const itemRefs = useRef<Record<number, HTMLDivElement>>({});   // OUTER layer: position, size, brightness
@@ -98,10 +103,10 @@ export default function GalleryCoverflow({
 			}
 
 			// perspective is LOCAL to each photo (from its own center), exactly like perspective(100px) in the static version
-			const innerVars: gsap.TweenVars = { rotationY: rot, transformPerspective: 100 };
+			const innerVars: gsap.TweenVars = { rotationY: rot, transformPerspective: 120 };
 
 			if (animate) {
-				const t = { duration: 0.6, ease: "back.out(0.2)", overwrite: "auto" as const };
+				const t = { duration: 0.6, ease: "back.out(0)", overwrite: "auto" as const };
 				gsap.to(outer, { ...outerVars, xPercent: -50, yPercent: -50, ...t });
 				gsap.to(inner, { ...innerVars, ...t });
 			} else {
@@ -113,8 +118,8 @@ export default function GalleryCoverflow({
 
 	useLayoutEffect(() => {
 		computeGeometry();
-		applyFor(current, false);
-		const onResize = () => { computeGeometry(); applyFor(current, false); };
+		applyFor(currentRef.current, false);
+		const onResize = () => { computeGeometry(); applyFor(currentRef.current, false); };
 		window.addEventListener("resize", onResize);
 		return () => window.removeEventListener("resize", onResize);
 		// eslint-disable-next-line react-hooks/exhaustive-deps
@@ -140,9 +145,12 @@ export default function GalleryCoverflow({
 		setCurrent((c) => {
 			const next = Math.max(0, Math.min(total - 1, c + dir));
 			if (next !== c) applyFor(next, true);
+			currentRef.current = next;
 			return next;
 		});
 	};
+
+	useSwipeNavigation(stageRef, move, total, 70);
 
 	useGSAP(() => {
 		const el = stageRef.current;
@@ -169,23 +177,25 @@ export default function GalleryCoverflow({
 			style={{ height: MAIN_HEIGHT_CSS }} // CHANGED — removed perspective / perspectiveOrigin (it's now per photo)
 		>
 			{photos.map((photo, i) => {
-	const isMain = i === current;
-	const src = isMain
-		? urlFor(photo).width(900).height(1222).url()
-		: urlFor(photo).width(125).height(213).url();
+				const isMain = i === current;
+				const src = isMain
+					? urlFor(photo).width(900).height(1222).url()
+					: urlFor(photo).width(125).height(213).url();
 
-	return (
-		<div key={photo._key ?? i} ref={(el) => { if (el) itemRefs.current[i] = el; }} className="absolute left-1/2 top-1/2">
-			<div ref={(el) => { if (el) innerRefs.current[i] = el; }} className="relative w-full h-full">
-				<Image src={src} alt="" fill sizes="500px" className="object-contain" />
-			</div>
-		</div>
-	);
-})}
+				return (
+					<div
+						key={photo._key ?? i} ref={(el) => { if (el) itemRefs.current[i] = el; }}
+						className="absolute left-1/2 top-1/2">
+						<div ref={(el) => { if (el) innerRefs.current[i] = el; }} className="relative w-full h-full">
+							<Image src={src} alt="" fill sizes="500px" className="object-contain" />
+						</div>
+					</div>
+				);
+			})}
 
 
-			<div className="absolute inset-x-0 bottom-0 h-1/3 bg-linear-to-t from-vvook-black to-transparent pointer-events-none z-25"
-				style={{ bottom: "-6%" }}/>
+			<div className="absolute inset-x-0 bottom-0 h-1/4 bg-linear-to-t via-vvook-black/65 from-vvook-black to-transparent pointer-events-none z-25"
+				style={{ bottom: "-2%" }}/>
 				<div
 					className="absolute left-1/2 bottom-0 pointer-events-none z-30"
 					style={{ width: mainW, height: "33%", transform: "translateX(-50%)" }}
@@ -196,7 +206,11 @@ export default function GalleryCoverflow({
 							{`${String(current + 1).padStart(2, "0")}/${String(total).padStart(2, "0")}`}
 						</p>
 						{instagram && (
-							<a href={instagram} target="_blank" rel="noopener noreferrer" className="absolute top-full right-0 pointer-events-auto">
+							<a
+								href={instagram}
+								target="_blank"
+								rel="noopener noreferrer"
+								className="absolute top-full right-0 pointer-events-auto">
 								<InstagramIcon color="text-white" />
 							</a>
 						)}

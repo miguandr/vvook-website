@@ -10,6 +10,7 @@ export default function CardReveal() {
 	useGSAP(() => {
 		const realCards = gsap.utils.toArray<HTMLElement>(".card-reveal").filter((card) => card.offsetParent !== null);
 
+
 		ScrollTrigger.batch(realCards, {
 			start: "top bottom",
 			once: true,
