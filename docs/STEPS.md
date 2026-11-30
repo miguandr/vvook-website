@@ -1301,3 +1301,74 @@ A few untracked files sat in the working tree with no clear connection to this s
 - [ ] Delete `src/components/SmoothScroll.tsx` once confirmed nothing else needs it.
 - [ ] Figure out what `Makefile` and `about us.docx` are for before committing or deleting them.
 - [ ] All earlier carried-forward items (font-loader `--font-mono` variable rename, Header nav text scale, Logo aspect-ratio discrepancy, `font-display` dangling reference in `style-guide/page.tsx`) still open, untouched this session.
+
+## Session 17 — 2026-11-30
+
+### Goal
+
+Give mobile and tablet the same interactive gallery desktop already had (swipe instead of wheel), reusing as much of `GalleryCoverFlow`'s proven animation engine as possible instead of inventing something new — plus whatever cross-cutting bugs surfaced on the way to getting there on real devices.
+
+---
+
+### 1. Desktop polish pass, before touching mobile at all
+
+A few loose ends from `GalleryCoverFlow` (built last session) got closed first:
+
+- The bottom gradient band that makes the name readable had a `bottom: "-6%"` hack on it. Root cause: that offset was a guess, not tied to the photo's actual measured height — it pushed the whole band outside the stage container, uncovering the top of the fade on one side and bleeding into the content below on the other. Fixed by measuring, not guessing.
+- `transformPerspective: 100` was tuned for the *original* static markup's fixed thumbnail size. Once thumbnails became responsive (`clamp()`-driven width), the same 100px perspective looked dramatically more extreme at larger viewports — perspective distortion scales with how big the perspective value is *relative to* the object, not in isolation. Tuned empirically to `120`, much closer to the original than a "textbook" 4-6× width ratio would have suggested, because this is a deliberately stylized fan, not a subtle card tilt.
+- The grid's main photo (`gallery[0]`, aliased as `mainPhoto` in the Sanity GROQ query) needs to land in the *center* of the coverflow, flanked symmetrically — not always at array index 0. Fixed by reconstructing the array passed to the gallery (`orderedGallery = [...leftPhotos.reversed(), gallery[0], ...rightPhotos]`, reusing the exact same split the old static mobile fan already did) plus a new `initialIndex` prop so the component's `current` state starts there instead of hardcoded `0`.
+- `GalleryCoverFlow`'s resize handler called `applyFor(current, false)` — but `current` was read from a closure captured once at mount, inside a `useLayoutEffect` with `[total]` as its only dependency. Navigating the gallery never re-ran that effect, so on every resize it silently snapped back to the *original* photo. Classic stale-closure bug; fixed by mirroring `current` into a `currentRef` that's updated right alongside `setCurrent`, and reading `currentRef.current` inside the resize handler instead. This exact pattern (state for render, a ref for anything that lives outside React's render cycle) came up again twice later this session.
+
+### 2. Building `MobileGalleryFan`: same engine, different geometry — decided through brainstorming first
+
+Before writing any code, we explicitly compared two ways to animate the mobile/tablet fan on swipe: (A) a sibling engine to `GalleryCoverFlow` — same `current` + `move()` + two-layer GSAP state machine (outer = position/size/brightness, inner = rotation/perspective), just with mobile's own resting values; or (B) GSAP's `Flip` plugin animating the existing flex/negative-margin layout directly. Went with A — `Flip` is excellent for position/size changes, but this also rotates in 3D (`rotateY` + perspective), which fits the hand-tuned tween engine better than Flip's generic before/after capture.
+
+The hard constraint driving the whole build: the client-approved mobile layout (full-width hero photo on top, a *separate* decorative fan strip below, anchored to the screen edges) had to stay pixel-identical at rest. Only the *interaction* (swipe instead of static) was new. That meant porting real numbers out of the old commented-out static markup rather than inventing new ones: thumbnail widths (`[56, 44, 36, 28, 22, 16]`), `perspective(40px)` (vs. desktop's 120 — a much closer camera, matching the original mobile design's more dramatic fold), and the brightness falloff formula.
+
+### 3. A chain of genuine bugs, each with a real root cause — not guesses
+
+This build surfaced more "aha, that's why" bugs than usual, worth recording because each is a reusable lesson:
+
+- **Vertical centering bug.** Copied `xPercent: -50, yPercent: -50` directly from desktop, where it's correct (that stage is vertically centered). Mobile's main photo is pinned to the *top*, not centered — `yPercent: -50` was telling GSAP "your center goes at `y:0`," silently hiding half the photo above the visible stage and leaving a large dead gap before the fan. Fix: drop `yPercent` entirely so `y` means "top edge," matching a top-anchored layout.
+- **Explicit z-index always beats `z-index: auto`.** The bottom gradient (`z-25`, explicit) was painting over the name/Instagram row even though that row came *later* in the DOM — because the row had no z-index at all. A sibling with an explicit z-index wins over an auto one regardless of source order. Fixed by giving the name row `z-30`.
+- **Preloading the wrong resource, twice.** First attempt prefetched the raw Sanity CDN URL directly — but the real `<Image>` requests go through Next's own optimizer (`/_next/image?url=...&w=...`), a completely different URL/cache-key. The prefetch warmed a cache entry nobody would ever ask for. Second attempt fixed that by using a real (hidden) `<Image>` for the preload — but gave it `width={1} height={1}` with no `sizes`, so *that* requested a ~16px-wide optimizer variant, again not the ~750px one the visible photo actually needs. Only matching `sizes="100vw"` on both the real and the preloaded `<Image>` made the cache keys line up.
+- **A `useRef`'s initial value locks its TypeScript shape.** Added a `centerGap` field to the object assigned inside `computeGeometry()`, forgot to add it to the `useRef({...})` call that establishes the ref's type — TypeScript (correctly) rejected the later assignment. Small mechanical mistake, but it's exactly the kind of thing that's easy to miss when a ref's shape grows incrementally.
+
+### 4. `CardReveal.tsx`: a pre-existing, unrelated bug the session happened to surface
+
+Testing on mobile by resizing a desktop browser window (not reloading) revealed the Home grid's cards permanently stuck invisible below a certain width. Confirmed via `git log`/`git diff` that this had nothing to do with today's gallery work — `CardReveal.tsx` hadn't been touched since the session that created it. Root cause: it captured `.card-reveal` elements once at mount (filtered by `offsetParent !== null` to ignore the duplicate column-blocks rendered for other breakpoints) and built one `ScrollTrigger.batch` from that snapshot — resizing across a breakpoint never re-ran it, so the *now-visible* breakpoint's cards were never in the batch and stayed at their initial `opacity-0`. Fixed with `gsap.matchMedia()`, which re-runs its callback (and auto-reverts the previous one's ScrollTriggers) on every breakpoint crossing — the GSAP-native tool for exactly this situation.
+
+### 5. The phone "doesn't load at all" bug was a dev-server security feature, not our code
+
+Testing on a real phone over the LAN (`http://192.168.x.x:3000`) silently failed to run any client-side JavaScript — Next.js's dev server blocks cross-origin requests to `_next/static`/`_next/hmr` from origins not listed in `allowedDevOrigins`, and the phone's IP had changed since that list was last updated in `next.config.ts`. Since no JS ran, nothing client-side initialized — not just the gallery, the *entire* app's interactivity. A one-line fix (add the current IP), but worth noting how completely it masked itself as "the new feature is broken" when it was infrastructure, unrelated to any of today's code.
+
+### 6. Tablet layout, and the same bug class repeating itself
+
+Once vertical (mobile/tablet) swipe worked, a tablet-specific size (bigger main photo, wider/bigger fan) was layered on top of the same `isTablet` boolean already used for the main photo. The same "forgot to update every call site" bug from §3 showed up again twice: the main photo's hi-res crop had two separate places requesting it (the visible `<Image>` and its preload) and only one got switched to the new `mainPhotoUrl(photo, isTablet)` helper, so the container's size changed but the actual photo kept showing mobile's crop and shape — fixed by making sure *every* reference to the hi-res crop went through the one helper function.
+
+Also decided, after a user-raised code-review question ("why are we repeating this code twice?"), to extract the swipe-to-navigate logic (previously duplicated verbatim once desktop gained touch support too) into a shared hook: `src/hooks/useSwipeNavigation.ts` — the project's first custom hook. Both `GalleryCoverFlow` and `MobileGalleryFan` now call it instead of each keeping their own copy.
+
+The swipe distance threshold needed two rounds of tuning: a flat `40px` (tuned for phones) felt far too sensitive on tablet, but scaling it proportionally to screen width overshot badly in both directions (`0.08×` barely changed anything, `0.15×` demanded a ~150-200px drag, "almost doesn't work"). Settled on explicit flat numbers per caller instead of a formula — `40` for mobile, `70` for tablet/desktop — easier to reason about and tune by eye than a multiplier that moves non-linearly with screen size.
+
+### Still open, not resolved this session
+
+- The tablet main photo's `sizes="100vw"` is now inaccurate (the photo is height-capped and centered, not full-width, on tablet) — tried `"(min-width: 768px) 70vw, 100vw"`, but it loaded worse on a real device; reverted to `"100vw"` after a cache reset fixed the regression. Worth revisiting with a clearer before/after comparison rather than guessing again.
+- Tablet's thumbnail `sizes` is still the mobile value (`"60px"`) even though `TABLET_THUMB_WIDTHS` renders them up to 78px wide — under-resourced, not over, so it reads as softness rather than slowness. Not yet addressed.
+- `src/components/GalleryFanReveal.tsx` is now dead code the same way `SmoothScroll.tsx` was flagged last session — still imported in `page.tsx` but never rendered (`MobileGalleryFan` has its own built-in entrance reveal now). Confirmed via `rg`, not assumed.
+
+### Housekeeping flagged, not actioned
+
+Same untracked files noted last session, still untouched: `src/components/SmoothScroll.tsx` (confirmed unused), `Makefile`, `about us.docx`, `public/instagram-logo-facebook-2-svgrepo-com.svg`.
+
+### Commits this session
+
+- `feat(model-page): swipeable mobile/tablet gallery fan + shared touch navigation` (`a7662f2`)
+
+### Pending — Next Session
+
+- [ ] About Page — the next piece of work, per plan.
+- [ ] Decide and fix the tablet main-photo `sizes` mismatch properly (see "Still open" above).
+- [ ] Bump the tablet thumbnail `sizes` to match `TABLET_THUMB_WIDTHS`.
+- [ ] Remove the dead `GalleryFanReveal` import from `page.tsx` (and the file itself, if nothing else ever needs it).
+- [ ] Decide whether to also add the small lateral (not just vertical) drift to the mobile fan transition — discussed as a deliberate "phase 2," not started.
+- [ ] All earlier carried-forward housekeeping items (`SmoothScroll.tsx`, `Makefile`, `about us.docx`) still open.
