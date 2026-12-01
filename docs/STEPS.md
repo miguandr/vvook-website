@@ -1372,3 +1372,60 @@ Same untracked files noted last session, still untouched: `src/components/Smooth
 - [ ] Remove the dead `GalleryFanReveal` import from `page.tsx` (and the file itself, if nothing else ever needs it).
 - [ ] Decide whether to also add the small lateral (not just vertical) drift to the mobile fan transition — discussed as a deliberate "phase 2," not started.
 - [ ] All earlier carried-forward housekeeping items (`SmoothScroll.tsx`, `Makefile`, `about us.docx`) still open.
+
+## Session 18 — 2026-12-01
+
+### Goal
+
+Build the About page's scroll-driven hero reveal (headline letters, the negative-blend photo, a parallax paragraph) and the trio-photo section's credits-roll text cycling — desktop only this session, mobile deliberately deferred to next time.
+
+---
+
+### 1. Hero reveal: `SplitText` + `ScrollTrigger` scrub, and the header really is reusable
+
+The brief: "MODEL"/"AGENCY"/"BERLIN"/"BASED" reveal letter by letter as the user scrolls, with "MODEL AGENCY" reading in a negative blend against the Moses photo — the exact `mix-blend-difference` technique already proven on the site header, just needed on static content instead of a fixed one. Confirmed `SplitText` ships free as of GSAP 3.12+ (installed version is 3.15.1) before relying on it.
+
+Two real, instructive bugs surfaced here, both root-caused rather than patched blind:
+
+- **For a hero at the very top of the page, "entra en pantalla" triggers don't apply.** `start: "top 90%"` assumes the element is scrolling in *from below* — for something already at scroll position 0, that condition is already satisfied (or already passed) before the user does anything, so the reveal either plays instantly or never visibly plays at all. Fixed by anchoring to `document.body` with `start: "top top"` and a `+=` pixel range — i.e. tying the trigger to absolute scroll position, not the element's own entry into view.
+- **Reusing `GalleryCoverFlow`'s `xPercent/yPercent: -50` convention broke a top-anchored layout.** That convention only makes sense when the whole stage is vertically centered (true for the gallery). The hero's main photo is pinned to the top, so `yPercent: -50` quietly hid half of it above the fold. Removed `yPercent`; kept `xPercent: -50` since horizontal centering still applies.
+
+### 2. Responsive animation math: scroll distance and layout distance are different units, and don't conflate them
+
+Built a `px(value)` helper to scale all the hero's magic-number offsets (`x`, `y`) between a 1352px reference (where everything was tuned by eye) and a 1024–1920px clamp range, matching the same floor/ceiling used for the breakpoint split. First version also wrapped the `ScrollTrigger` `start`/`end` pixel ranges in the same `px()` — wrong: **how much a user has to scroll is not a spatial layout quantity, it doesn't grow because the window got wider.** Scaling it made wider screens need proportionally more scroll to see the same animation, which read as "the whole sequence falls behind" the wider the screen got — worse the later an element sat in the chain, since the lag compounds. Fixed by scaling only `x`/`y` (genuine spatial distances) and leaving scroll ranges as flat, unscaled pixel budgets.
+
+A second, smaller residual lag turned out to be a *third* category entirely: `hero-title`'s `md:text-[16.4vw]` is raw, uncapped `vw` — no `clamp()` — so the hero's actual rendered height keeps growing past our animation's 1920px ceiling, and elements positioned further down the page (the paragraph, `<h2>`) drift further from where the fixed-scroll-budget animation expects them to be, the later they sit. Proposed capping the font-size with `clamp()` (the project's own documented rule) — explicitly rejected: the request was to fix it purely in the animation's own math, not touch shared styling, given how blast-radius-sensitive a global typography change felt mid-session. Compensated instead with a continuous (no `if`/`else`) boost: `scale = w/REFERENCE + Math.max(0, w - REFERENCE)/REFERENCE * BOOST_EXTRA` — the `Math.max(0, …)` term is zero at and below the reference width, so nothing changes there, and grows smoothly above it. Not a universal fix, but the one approved for this component.
+
+### 3. Trio section: pin + credits-roll, and the Figma numbers kept correcting each other
+
+Built as its own component (`AboutTrioReveal.tsx`), separate from the hero's, following the one-component-per-visual-unit convention already set by `CardReveal`/`GalleryFanReveal`/`AboutHeroReveal`. The photo and white panel each get their own independent trigger (photo: `once: true` on viewport entry; panel: `scrub` on scroll) specifically so they don't read as one fused block. Once the panel settles, `ScrollTrigger`'s `pin: true` locks it in place while two headline+paragraph pairs cycle through the same spot like film credits — one pair's group slides up and out while the next slides up and in, both driven by one shared scrub range.
+
+Getting the pairs' internal spacing right took three real corrections, each caught by checking evidence instead of re-guessing:
+1. `overflow-hidden` was applied to the *whole* white panel (tall, matches the photo's height) instead of a tight window sized to the text itself — nothing was actually overflowing that big a box, so nothing got clipped, and all four paragraphs stayed visible at once.
+2. Windows were organized by *role* (one for all titles, one for all bodies) instead of by *pair* — the user's correction: a title and its paragraph travel together as one unit, not independently.
+3. The spacing between title and paragraph was computed from an old, wrong set of coordinates. Went to the actual Figma file (`get_metadata`/`get_screenshot` on node `958:1211`) rather than continue recalculating from memory — the real gap (94px / 60px between the two pairs) turned out to be measured *bottom-of-title to top-of-paragraph*, not top-to-top; the number actually needed for positioning is 190px (title-top to paragraph-top) for both pairs, confirmed identical across both independently measured pairs. The horizontal offsets the user then read off Figma's inspector (137px, 371px) matched the already-coded values exactly, confirming those were right all along — only the vertical offset had the error.
+
+### 4. Course-correction: the rack-focus idea, scoped back down
+
+Explored a much richer idea — letters/lines shooting in from alternating screen edges, then continuously blurring/sharpening based on distance from the viewport's center, like a camera rack-focus — using `SplitText` lines plus a per-line `onUpdate` loop. Went through two full rounds of "play it back to me" before any code, per the user's explicit request, and it was *right* to hold off: the user pulled back from it himself mid-conversation ("a veces me pongo demasiado creativo") once he saw the proportions bug at 1920px, re-scoping to something much simpler — keep the current credits-roll mechanism, replace only the hard `overflow-hidden` cutoff with a uniform height-threshold blur/fade-to-white ("como pasando detrás de una nube"). That simpler version is designed but not yet built — next session's starting point, along with the still-unresolved 1920px proportion/speed mismatch in the trio section specifically (separate from the hero's, not yet root-caused).
+
+### Still open, not resolved this session
+
+- Trio section's proportions (and apparent differing speeds between elements) are still off at 1920px — screenshots taken, not yet root-caused the way the hero's version was in §2.
+- The simplified "fade behind a cloud" replacement for the trio's credits-roll windows — designed in conversation, not implemented.
+- Mobile version of both the hero reveal and the trio section — not started at all this session, deliberately deferred.
+
+### Housekeeping
+
+- Added `.superpowers/` (the brainstorming visual-companion server's scratch directory, used this session to prototype the hero's scroll choreography before writing real code) to `.gitignore`.
+- Same longstanding untracked files, still untouched: `SmoothScroll.tsx` (confirmed unused), `Makefile`, `about us.docx`, unused Instagram SVG in `public/`.
+
+### Commits this session
+
+- `feat(about): scroll-driven hero reveal + trio credits-roll section` (`4e0900b`)
+
+### Pending — Next Session
+
+- [ ] Finish About desktop: fix the trio section's 1920px proportions, then build the simplified height-threshold fade replacing the credits-roll windows.
+- [ ] About page mobile version — hero reveal and trio section both, from scratch.
+- [ ] All earlier carried-forward items (`sizes` mismatches on the model gallery, dead `GalleryFanReveal` import, mobile fan lateral-drift "phase 2", `SmoothScroll.tsx`/`Makefile`/`about us.docx`) still open.
