@@ -45,7 +45,7 @@ export default function GalleryCoverflow({
 	const [mainW, setMainW] = useState(0);
 	const stageRef = useRef<HTMLDivElement>(null);
 	const itemRefs = useRef<Record<number, HTMLDivElement>>({});   // OUTER layer: position, size, brightness
-	const innerRefs = useRef<Record<number, HTMLDivElement>>({});  // NEW — INNER layer: only perspective + rotation
+	const innerRefs = useRef<Record<number, HTMLDivElement>>({});  // INNER layer: perspective + rotation
 	const geometry = useRef({ offsets: [] as number[], thumbBasePx: 0, mainW: 0, mainH: 0 });
 	const total = photos.length;
 

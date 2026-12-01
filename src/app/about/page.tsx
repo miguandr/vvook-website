@@ -1,22 +1,25 @@
 import Image from "next/image"
+import AboutHeroReveal from "@/components/AboutHeroReveal"
+import AboutTrioReveal from "@/components/AboutTrioReveal"
 
 export default function About() {
 	return (
 		<main className="overflow-x-hidden -mt-10 md:mt-0 lg:mt-[clamp(96px,-91.424px+18.304vw,260px)]">
+			<AboutHeroReveal />
 			<section className="relative">
-				<h1 className=" relative px-gutter hero-title mt-39.5
-					md:text-[16.4vw]">
-					MODEL<br/>AGENCY
+				<h1 className="relative px-gutter hero-title mt-39.5 md:text-[16.4vw]">
 					<Image
 						src="/Moses.jpg"
 						width={226}
 						height={302}
 						alt="..."
-						className="absolute w-[min(54.22vw,264px)] h-[min(74.12vw,360px)] top-[1.48em] right-gutter
-							md:right-auto md:w-[1.81em] md:h-[2.42em] md:left-[calc(var(--spacing-gutter)+3.48em)] md:top-[0.81em]"
+						className="hero-photo absolute w-[min(54.22vw,264px)] h-[min(74.12vw,360px)] top-[1.48em] right-gutter
+							md:right-auto md:w-[1.81em] md:h-[2.42em] md:left-[calc(var(--spacing-gutter)+3.49em)] md:top-[0.81em]"
 					/>
+					<span className="relative hero-model">MODEL</span><br/>
+					<span className="relative mix-blend-difference hero-agency">AGENCY</span>
 				</h1>
-				<p className="font-body text-vvook-grey
+				<p className="hero-text font-body text-vvook-grey
 					ml-[calc(var(--spacing-gutter)+11.09vw)] mt-hero-gap-mobile
 					md:mt-hero-gap-tablet md:ml-[calc(var(--spacing-gutter)+36.2vw)]
 					lg:mt-hero-gap-desktop">
@@ -31,11 +34,9 @@ export default function About() {
 				<h2 className="px-gutter text-right hero-title mt-hero-gap-mobile
 					md:mt-hero-gap-tablet md:text-[16.4vw]
 					lg:mt-hero-gap-desktop">
-					<span>
-						BERLIN
-					</span>
+					<span className="relative hero-berlin">BERLIN</span>
 					<br/>
-					BASED
+					<span className="relative hero-based">BASED</span>
 				</h2>
 			</section>
 
@@ -168,10 +169,10 @@ export default function About() {
 				</div>
 			</section>
 
-
+			<AboutTrioReveal />
 			{/* Desktop/Tablet */}
-			<section className="hidden lg:grid mt-34 lg:grid-cols-2">
-				<div className="relative w-[40vw] h-[55.6vw]">
+			<section className="trio-section hidden lg:grid mt-34 lg:grid-cols-2">
+				<div className="trio-rise relative w-[40vw] h-[55.6vw]">
 					<Image
 						src="/vvook-trio-desktop.jpg"
 						priority
@@ -181,22 +182,32 @@ export default function About() {
 						className="object-cover object-top"
 					/>
 				</div>
-				<div className="relative bg-vvook-white h-[55.6vw] ">
-					<p className="absolute left-[min(9.06vw,174px)] top-[min(21.16vw,406px)] font-title-desktop text-black max-w-[min(36.2vw,695px)]">
-						FOR US, SUCCESSFUL
-						<br/>
-						REPRESENTATION IS
-						<br/>
-						MORE THAN BOOKINGS
-					</p>
-					<p className="absolute left-[min(24.54vw,471px)] top-[min(33.73vw,648px)] font-body-desktop text-[14px] text-black max-w-[clamp(241px,21.34vw,270px)]">
-						RATHER THAN CHASING QUICK SUCCESS,
-						WE TAKE THE TIME TO UNDERSTAND EACH
-						TALENT AND DEVELOP THEIR POTENTIAL,
-						BUILDING A CLEAR AND SUSTAINABLE PATH
-						WITHIN THE INDUSTRY.
-					</p>
+				<div className="trio-panel relative bg-vvook-white h-[55.6vw]">
+					<div className="absolute left-0 top-[clamp(216.7px,21.16vw,406.3px)] w-full h-[clamp(175.4px,19.13vw,339px)] overflow-hidden">
+
+						{/* par 1 */}
+						<div className="trio-text trio-text-1 absolute inset-0">
+							<p className="absolute left-[clamp(92.7px,9.06vw,174px)] top-0 font-title-desktop text-black max-w-[min(36.2vw,695px)]">
+								FOR US, SUCCESSFUL<br/>REPRESENTATION IS<br/>MORE THAN BOOKINGS
+							</p>
+							<p className="absolute left-[clamp(251.1px,24.54vw,471px)] top-[clamp(128.6px,12.57vw,241.2px)] font-body-desktop text-[14px] text-black max-w-[clamp(245px,21.34vw,290px)]">
+								RATHER THAN CHASING QUICK SUCCESS,<br/>WE TAKE THE TIME TO UNDERSTAND EACH<br/>TALENT AND DEVELOP THEIR POTENTIAL,<br/>BUILDING A CLEAR AND SUSTAINABLE PATH<br/>WITHIN THE INDUSTRY.
+							</p>
+						</div>
+
+						{/* par 2 */}
+						<div className="trio-text trio-text-2 absolute inset-0">
+							<p className="absolute left-[clamp(92.7px,9.06vw,174px)] top-0 font-title-desktop text-black max-w-[min(36.2vw,695px)]">
+								OUR APPROACH<br/>IS PERSONAL,<br/>STRATEGIC AND<br/>SELECTIVE.
+							</p>
+							<p className="absolute left-[clamp(251.1px,24.54vw,471px)] top-[clamp(128.6px,12.57vw,241.2px)] font-body-desktop text-[14px] text-black max-w-[clamp(241px,21.34vw,270px)]">
+								WE SUPPORT OUR MODELS FROM THEIR<br/>FIRST STEPS, POSITION THEM<br/>THOUGHTFULLY IN THE GERMAN AND<br/>INTERNATIONAL MARKET, AND STAY<br/>CLOSE AND HONEST WITH THE PEOPLE<br/>WE REPRESENT
+							</p>
+						</div>
+
+					</div>
 				</div>
+
 			</section>
 
 
