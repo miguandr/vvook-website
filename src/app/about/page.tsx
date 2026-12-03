@@ -1,6 +1,7 @@
 import Image from "next/image"
 import AboutHeroReveal from "@/components/AboutHeroReveal"
 import AboutTrioReveal from "@/components/AboutTrioReveal"
+import AboutFounderReveal from "@/components/AboutFounderReveal"
 
 export default function About() {
 	return (
@@ -19,7 +20,7 @@ export default function About() {
 					<span className="relative hero-model">MODEL</span><br/>
 					<span className="relative mix-blend-difference hero-agency">AGENCY</span>
 				</h1>
-				<p className="hero-text font-body text-vvook-grey
+				<p className="hero-text font-body text-[16px]  text-vvook-grey
 					ml-[calc(var(--spacing-gutter)+11.09vw)] mt-hero-gap-mobile
 					md:mt-hero-gap-tablet md:ml-[calc(var(--spacing-gutter)+36.2vw)]
 					lg:mt-hero-gap-desktop">
@@ -75,7 +76,7 @@ export default function About() {
 					height={530}
 					alt="Three Vvook models"
 					className="block ml-auto w-[min(90.05vw,691px)] h-[min(131.84vw,1011px)]
-						md:order-2 md:ml-0 md:h-auto md:aspect-362/530]"
+						md:order-2 md:ml-0 md:h-auto md:aspect-362/530"
 				/>
 				<section className="px-gutter mt-12 md:translate-y-12 md:order-1">
 					<div className="flex flex-col gap-16 md:gap-38">
@@ -123,9 +124,9 @@ export default function About() {
 				</div>
 				<div className="py-8 ml-[clamp(10.75rem,-11.89rem+90.110vw,31.25rem)] mb-8 md:hidden">
 					<p className="font-body text-vvook-grey">
-						"STRONG CAREERS
+						&ldquo;STRONG CAREERS
 						<br/>
-						ARE NOT BUILT OVERNIGHT"
+						ARE NOT BUILT OVERNIGHT&rdquo;
 					</p>
 					<div className="flex gap-3 items-end">
 						<p className="font-serif text-[24px] mt-1 text-white leading-[0.98] ">
@@ -142,7 +143,7 @@ export default function About() {
 			<section className="hidden px-gutter md:grid md:grid-cols-2 lg:hidden mt-28">
 				<div className="relative w-full mx-auto self-center aspect-582/850 overflow-hidden">
 					<Image
-						src="/Boris june 2026_4.jpg"
+						src="/Boris_desktop.jpg"
 						priority
 						alt="Founder Boris Kralj"
 						fill
@@ -153,9 +154,9 @@ export default function About() {
 				<div className="flex justify-center items-center">
 					<div className="flex flex-col items-start gap-4">
 						<p className="font-body-desktop text-[14px] text-vvook-grey">
-							"STRONG CAREERS
+							&ldquo;STRONG CAREERS
 							<br/>
-							ARE NOT BUILT OVERNIGHT"
+							ARE NOT BUILT OVERNIGHT&rdquo;
 						</p>
 						<div className="flex items-baseline gap-2">
 							<p className="font-serif text-[28px] leading-[0.1] text-white">
@@ -169,10 +170,10 @@ export default function About() {
 				</div>
 			</section>
 
-			<AboutTrioReveal />
 			{/* Desktop/Tablet */}
+			<AboutTrioReveal />
 			<section className="trio-section hidden lg:grid mt-34 lg:grid-cols-2">
-				<div className="trio-rise relative w-[40vw] h-[55.6vw]">
+				<div className="trio-rise overflow-hidden mask-[linear-gradient(to_bottom,transparent,black_12%,black_65%,transparent)] relative w-[40vw] h-[55.6vw]">
 					<Image
 						src="/vvook-trio-desktop.jpg"
 						priority
@@ -183,42 +184,53 @@ export default function About() {
 					/>
 				</div>
 				<div className="trio-panel relative bg-vvook-white h-[55.6vw]">
-					<div className="absolute left-0 top-[clamp(216.7px,21.16vw,406.3px)] w-full h-[clamp(175.4px,19.13vw,339px)] overflow-hidden">
+					<div className="trio-credits-window absolute left-0 inset-0 overflow-hidden">
 
-						{/* par 1 */}
-						<div className="trio-text trio-text-1 absolute inset-0">
-							<p className="absolute left-[clamp(92.7px,9.06vw,174px)] top-0 font-title-desktop text-black max-w-[min(36.2vw,695px)]">
-								FOR US, SUCCESSFUL<br/>REPRESENTATION IS<br/>MORE THAN BOOKINGS
-							</p>
-							<p className="absolute left-[clamp(251.1px,24.54vw,471px)] top-[clamp(128.6px,12.57vw,241.2px)] font-body-desktop text-[14px] text-black max-w-[clamp(245px,21.34vw,290px)]">
-								RATHER THAN CHASING QUICK SUCCESS,<br/>WE TAKE THE TIME TO UNDERSTAND EACH<br/>TALENT AND DEVELOP THEIR POTENTIAL,<br/>BUILDING A CLEAR AND SUSTAINABLE PATH<br/>WITHIN THE INDUSTRY.
-							</p>
+						<div className="trio-text-track flex flex-col gap-[20vh]">
+							<div className="h-[55.6vw] shrink-0" aria-hidden="true" />
+							{/* par 1 */}
+							<div className="trio-pair relative h-[clamp(175.4px,19.13vw,339px)]">
+								<p className="absolute left-[clamp(92.7px,9.06vw,174px)] top-0 font-title-desktop text-black max-w-[min(36.2vw,695px)]">
+									FOR US, SUCCESSFUL<br/>REPRESENTATION IS<br/>MORE THAN BOOKINGS
+								</p>
+								<p className="absolute left-[clamp(251.1px,24.54vw,471px)] top-[clamp(128.6px,12.57vw,241.2px)] font-body-desktop text-[14px] text-black max-w-[clamp(189.6px,18.52vw,280px)]">
+									RATHER THAN CHASING QUICK SUCCESS, WE TAKE THE TIME TO UNDERSTAND EACH TALENT AND DEVELOP THEIR POTENTIAL, BUILDING A CLEAR AND SUSTAINABLE PATH WITHIN THE INDUSTRY.
+								</p>
+							</div>
+
+							{/* par 2 */}
+							<div className="trio-pair relative h-[clamp(175.4px,19.13vw,339px)]">
+								<p className="absolute left-[clamp(92.7px,9.06vw,174px)] top-0 font-title-desktop text-black max-w-[min(36.2vw,695px)]">
+									OUR APPROACH
+									<br/>
+									IS PERSONAL,
+									<br/>
+									<span>STRATEGIC</span>{" "}
+									<span className="text-[14px]">
+										AND
+									</span>
+									<br/>
+									SELECTIVE.
+								</p>
+								<p className="absolute left-[clamp(251.1px,24.54vw,471px)] top-[clamp(128.6px,12.57vw,241.2px)] font-body-desktop text-[14px] text-black max-w-[clamp(203.2px,19.84vw,300px)]">
+									WE SUPPORT OUR MODELS FROM THEIR FIRST STEPS, POSITION THEM THOUGHTFULLY IN THE GERMAN AND INTERNATIONAL MARKET, AND STAY CLOSE AND HONEST WITH THE PEOPLE WE REPRESENT
+								</p>
+							</div>
+							<div aria-hidden="true" />  {/* el gap de ARRIBA de este genera el "silencio" antes de que vuelva el par 1 */}
+
 						</div>
-
-						{/* par 2 */}
-						<div className="trio-text trio-text-2 absolute inset-0">
-							<p className="absolute left-[clamp(92.7px,9.06vw,174px)] top-0 font-title-desktop text-black max-w-[min(36.2vw,695px)]">
-								OUR APPROACH<br/>IS PERSONAL,<br/>STRATEGIC AND<br/>SELECTIVE.
-							</p>
-							<p className="absolute left-[clamp(251.1px,24.54vw,471px)] top-[clamp(128.6px,12.57vw,241.2px)] font-body-desktop text-[14px] text-black max-w-[clamp(241px,21.34vw,270px)]">
-								WE SUPPORT OUR MODELS FROM THEIR<br/>FIRST STEPS, POSITION THEM<br/>THOUGHTFULLY IN THE GERMAN AND<br/>INTERNATIONAL MARKET, AND STAY<br/>CLOSE AND HONEST WITH THE PEOPLE<br/>WE REPRESENT
-							</p>
-						</div>
-
 					</div>
 				</div>
-
 			</section>
 
-
 			{/* Desktop: Boris */}
-			<section className="hidden lg:grid lg:grid-cols-2 mt-32 lg:mb-4">
+			<section className="hidden lg:grid lg:grid-cols-2 mt-32 lg:mb-18">
 				<div className="flex justify-center items-center pl-[15%]">
-					<div className="flex flex-col items-start gap-4">
+					<div data-founder-text className="flex flex-col items-start gap-4">
 						<p className="font-body-desktop text-[16px] text-vvook-grey">
-							"STRONG CAREERS
+							&ldquo;STRONG CAREERS
 							<br/>
-							ARE NOT BUILT OVERNIGHT"
+							ARE NOT BUILT OVERNIGHT&rdquo;
 						</p>
 						<div className="flex items-baseline gap-2">
 							<p className="font-serif text-[32px] leading-[0.1] text-white">
@@ -230,16 +242,7 @@ export default function About() {
 						</div>
 					</div>
 				</div>
-				<div className="relative w-[70%] mx-auto self-center aspect-682/850 overflow-hidden">
-					<Image
-						src="/Boris june 2026_4.jpg"
-						priority
-						alt="Founder Boris Kralj"
-						fill
-						sizes="40vw"
-						className="object-cover object-bottom "
-					/>
-				</div>
+				<AboutFounderReveal src="/Boris_desktop.jpg" className="w-[70%] mx-auto self-center" />
 			</section>
 		</main>
 	)

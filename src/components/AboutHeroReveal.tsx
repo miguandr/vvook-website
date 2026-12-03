@@ -56,7 +56,7 @@ export default function AboutHeroReveal() {
 							opacity: 1,
 							x: 0,
 							stagger: 0.05,
-							duration: 1.2,
+							duration: 1.5,
 							ease: "power2.out",
 							scrollTrigger: { trigger: agencyEl, start: "top 85%", once: true },
 						});
@@ -70,7 +70,10 @@ export default function AboutHeroReveal() {
 							stagger: { each: 0.03, from: "end" },
 							duration: 1.0,
 							ease: "power3.out",
-							scrollTrigger: { trigger: berlinEl, start: "top 85%", once: true },
+							scrollTrigger: {
+								trigger: berlinEl,
+								start: "top 85%",
+								once: true },
 						});
 					}
 
@@ -80,100 +83,149 @@ export default function AboutHeroReveal() {
 							opacity: 1,
 							x: 0,
 							stagger: { each: 0.05, from: "end" },
-							duration: 1.2,
+							duration: 1.5,
 							ease: "power2.out",
-							scrollTrigger: { trigger: basedEl, start: "top 85%", once: true },
+							scrollTrigger: {
+								trigger: basedEl,
+								start: "top 87%",
+								once: true },
+						});
+					}
+
+					if (photoEl) {
+						gsap.set(photoEl, { clipPath: "inset(0% 0% 100% 0%)", y: px(-165) });
+						gsap.to(photoEl, {
+							clipPath: "inset(0% 0% 0% 0%)",
+							y: 0,
+							duration: 2.5,
+							ease: "power1.out",
+							scrollTrigger: {
+								trigger: document.body,
+								start: "+=150",
+								once: true },
+						});
+					}
+
+					if (textEl) {
+						gsap.set(textEl, { opacity: 0, y: px(-80) });
+						gsap.to(textEl, {
+							opacity: 1,
+							duration: 3.0,
+							ease: "power2.out",
+							scrollTrigger: {
+								trigger: document.body,
+								start: "+=300",
+								once: true },
 						});
 					}
 				} else {
+					const heroTimeline = gsap.timeline();
+
+					/*MODEL*/
 					gsap.set(modelSplit.chars, { opacity: 0, x: px(250) });
-					gsap.to(modelSplit.chars, {
+					heroTimeline.to(modelSplit.chars, {
 						opacity: 1,
 						x: 0,
 						stagger: 0.02,
-						scrollTrigger: {
-							trigger: document.body,
-							start: "top top",
-							end: "+=200",
-							scrub: true },
+						duration: 1.5,
+						ease: "power4.out",
 					});
 
+					/*AGENCY*/
 					if (agencySplit) {
 						gsap.set(agencySplit.chars, { opacity: 0, x: px(400) });
-						gsap.to(agencySplit.chars, {
+						heroTimeline.to(agencySplit.chars, {
 							opacity: 1,
 							x: 0,
-							stagger: 0.04,
+							stagger: 0.05,
+							duration: 2.1,
+							ease: "power4.out",
+						}, "0.2");
+					}
+
+					/*PHOTO*/
+					if (photoEl) {
+						gsap.set(photoEl, { clipPath: "inset(0% 0% 100% 0%)", y: px(-165) });
+						heroTimeline.to(photoEl, {
+							clipPath: "inset(0% 0% 0% 0%)",
+							y: 0,
+							duration: 3.8,
+							ease: "power4.out",
+						}, "0.5");
+
+						gsap.to(photoEl, {
+							scale: 1.06,
+							transformOrigin: "0% 0%",
+							ease: "none",
 							scrollTrigger: {
-								trigger: document.body,
-								start: "+=50",
-								end: "+=300",
-								scrub: true },
+								trigger: photoEl,
+								start: "top 60%",
+								end: "bottom top",
+								scrub: 0.8,
+							},
 						});
 					}
 
-					if (berlinSplit) {
-						gsap.set(berlinSplit.chars, { opacity: 0, x: px(-350) });
-						gsap.to(berlinSplit.chars, {
+					/*TEXT 1*/
+					if (textEl) {
+						gsap.set(textEl, { opacity: 0, y: px(-90) });
+						gsap.to(textEl, {
 							opacity: 1,
-							x: 0,
-							stagger: { each: 0.03, from: "end" },
+							duration: 1.5,
+							ease: "power3.in",
 							scrollTrigger: {
 								trigger: document.body,
-								start: `+=${px(450)}`,
-								end: "+=700",
-								scrub: true },
+								start: "+=150",
+								once: true },
 						});
-					}
 
-					if (basedSplit) {
-						gsap.set(basedSplit.chars, { opacity: 0, x: px(-500) });
-						gsap.to(basedSplit.chars, {
-							opacity: 1,
-							x: 0,
-							stagger: { each: 0.05, from: "end" },
-							scrollTrigger: {
-								trigger: document.body,
-								start: `+=${px(550)}`,
-								end: "+=800",
-								scrub: true },
-						});
-					}
-				}
+						/*BERLIN*/
+						if (berlinSplit) {
+							const berlinBasedTl = gsap.timeline({
+								scrollTrigger: {
+									trigger: berlinEl,
+									start: "top 80%",
+									once: true },
+							});
 
-				if (photoEl) {
-					gsap.set(photoEl, { clipPath: "inset(0% 0% 100% 0%)", y: px(-165) });
-					gsap.to(photoEl, {
-						clipPath: "inset(0% 0% 0% 0%)",
-						y: 0,
-						scrollTrigger: {
-							trigger: document.body,
-							start: "+=150",
-							end: "+=500",
-							scrub: true },
-					});
+							gsap.set(berlinSplit.chars, { opacity: 0, x: px(-350) });
+							berlinBasedTl.to(berlinSplit.chars, {
+								opacity: 1,
+								x: 0,
+								stagger: { each: 0.05, from: "end" },
+								duration: 1.3,
+								ease: "power4.out",
+							}, 0);
+
+							/*BASED*/
+							if (basedSplit) {
+								gsap.set(basedSplit.chars, { opacity: 0, x: px(-500) });
+								berlinBasedTl.to(basedSplit.chars, {
+									opacity: 1,
+									x: 0,
+									stagger: { each: 0.08, from: "end" },
+									duration: 2,
+									ease: "power4.out",
+								}, 0.3);
+							}
+						}
+					}
 				}
 
 				if (textEl) {
-					gsap.set(textEl, { opacity: 0, y: px(-80) });
-					gsap.to(textEl, {
-						opacity: 1,
-						duration: 3.0,
-						ease: "power2.out",
-						scrollTrigger: {
-							trigger: document.body,
-							start: "+=300",
-							once: true },
-					});
-
-					gsap.to(textEl, {
-						y: px(95),
-						scrollTrigger: {
-							trigger: document.body,
-							start: "+=300",
-							end: "+=600",
-							scrub: true },
-					});
+					gsap.fromTo(textEl,
+						{ y: px(-90) },
+						{
+							y: px(116),
+							ease: "none",            // constant speed: no stop & go
+							scrollTrigger: {
+								trigger: textEl,       // the text itself, not the body
+								start: "top bottom",   // from the moment it enters from below…
+								end: "bottom top",     // …until it leaves at the top
+								scrub: 0.6,            // a little inertia
+							},
+						}
+					);
 				}
 
 				return () => {
