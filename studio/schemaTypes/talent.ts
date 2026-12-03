@@ -33,23 +33,15 @@ export default defineType({
 		}),
 
 		defineField({
-			name: 'mainPhoto',
-			title: 'Main Photo',
-			type: 'image',
-			description: 'The photo shown in the models grid (it zooms in slightly when someone hovers over it).',
-			options: { hotspot: true },
-			validation: (Rule) => Rule.required()
-		}),
-
-		defineField({
 			name: 'gallery',
 			type: 'array',
-			description: "The photos on this model's own page. Drag to reorder — the first one is shown first.",
+			description: "Drag to reorder — the FIRST photo will be the grid photo.",
 			of: [{
 					type: 'image',
 					options: { hotspot: true, metadata: ['lqip'] },
 				}],
-			options: { layout: 'grid' }
+			options: { layout: 'grid' },
+			validation: (Rule) => Rule.required().min(1)
 		}),
 
 		defineField({
@@ -57,6 +49,7 @@ export default defineType({
 			title: 'Height',
 			type: 'number',
 			description: 'In centimetres.',
+			validation: (Rule) => Rule.required()
 		}),
 
 		defineField({
@@ -64,6 +57,7 @@ export default defineType({
 			title: 'Chest',
 			type: 'number',
 			description: 'In centimetres.',
+			validation: (Rule) => Rule.required()
 		}),
 
 		defineField({
@@ -71,6 +65,7 @@ export default defineType({
 			title: 'Waist',
 			type: 'number',
 			description: 'In centimetres.',
+			validation: (Rule) => Rule.required()
 		}),
 
 		defineField({
@@ -78,6 +73,7 @@ export default defineType({
 			title: 'Hips',
 			type: 'number',
 			description: 'In centimetres.',
+			validation: (Rule) => Rule.required()
 		}),
 
 		defineField({
@@ -85,6 +81,7 @@ export default defineType({
 			title: 'Shoes',
 			type: 'number',
 			description: 'EU size.',
+			validation: (Rule) => Rule.required()
 		}),
 
 		defineField({
@@ -105,10 +102,11 @@ export default defineType({
 			name: 'instagram',
 			title: 'Instagram',
 			type: 'url',
-			description: 'The full link, e.g. https://instagram.com/username'
+			description: 'The full link, e.g. https://instagram.com/username',
+			validation: (Rule) => Rule.required()
 		}),
 	],
 	preview: {
-		select: { title: 'name', media: 'mainPhoto' },
+		select: { title: 'name', media: 'gallery.0' },
 	},
 });

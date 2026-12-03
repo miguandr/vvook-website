@@ -1,23 +1,77 @@
 @import "tailwindcss";
 
+html, body { background-color: var(--color-vvook-black); }
+
 @theme {
+
 	--color-vvook-yellow: #faff00;
 	--color-vvook-white: #f1f1f1;
 	--color-vvook-black: #080808;
 	--color-vvook-grey: #8C8C8C;
-	--font-display: var(--font-inconsolata), monospace;
+	--font-mono: var(--font-anonymous-pro), monospace;
 	--font-serif: var(--font-playfair), serif;
+
+	--text-step--2: clamp(0.5208rem, 0.5066rem + 0.0565vw, 0.56rem);
+	--text-step--1: clamp(0.625rem,  0.5978rem + 0.1081vw, 0.7rem);
+	--text-step-0:  clamp(0.75rem,   0.7047rem + 0.1802vw, 0.875rem);
+	--text-step-1:  clamp(0.9rem,    0.8298rem + 0.2793vw, 1.0938rem);
+	--text-step-2:  clamp(1.08rem,   0.976rem  + 0.414vw,  1.3672rem);
+	--text-step-3:  clamp(1.296rem,  1.1464rem + 0.5953vw, 1.709rem);
+	--text-step-4:  clamp(1.5552rem, 1.3448rem + 0.8375vw, 2.1362rem);
+	--text-step-5:  clamp(1.8662rem, 1.575rem  + 1.159vw,  2.6703rem);
+	--text-step-6:  clamp(2.2395rem, 1.8417rem + 1.5832vw, 3.3382rem);
+
+
+	--spacing-gutter: clamp(1.00rem, 0.21rem + 3.162vw, 4.00rem);
+	--spacing-hero-gap-mobile: 165px;
+	--spacing-hero-gap-tablet: 120px;
+	--spacing-hero-gap-desktop: 15.54vw;
 }
 
 @utility font-menu {
-	font-family: var(--font-inconsolata), monospace;
-	font-size: 10px;
-
-	@media (width >= 48rem) {
-		font-size: 14px;
-	}
+	font-family: var(--font-mono), monospace;
+	font-size: clamp(0.625rem, 0.534rem + 0.362vw, 0.875rem);
+	text-transform: uppercase;
 }
 
+@utility font-body {
+	font-family: var(--font-mono), monospace;
+	font-size: 0.875rem;
+	text-transform: uppercase;
+	line-height: 0.95;
+}
+
+@utility font-body-desktop {
+	font-family: var(--font-mono), monospace;
+	font-size: 0.85rem;
+	text-transform: uppercase;
+	line-height: 0.95;
+}
+
+@utility font-title {
+	font-family: var(--font-serif), serif;
+	font-size: clamp(1.75rem, 1.478rem + 1.081vw, 2.776rem);
+	text-transform: uppercase;
+	line-height: 0.85;
+}
+
+@utility font-title-desktop {
+	font-family: var(--font-serif), serif;
+	font-size: clamp(1.75rem, 0.89rem + 1.339vw, 2.50rem);
+	text-transform: uppercase;
+	line-height: 0.85;
+}
+
+
+@utility hero-title {
+	font-family: var(--font-serif);
+	font-size: 22.89vw;
+	line-height: 0.8;
+}
+
+@utility animate-focus-pull {
+	animation: focus-pull 0.3s ease-out;
+}
 @keyframes focus-pull {
 	0% {
 		filter: blur(0);
@@ -30,6 +84,5 @@
 	}
 }
 
-@utility animate-focus-pull {
-	animation: focus-pull 0.3s ease-out;
-}
+
+

@@ -647,3 +647,785 @@ Eleven commits total, grouped by concern:
 - [ ] (Tentative, not scheduled) Scroll-driven focus-pull on mobile via `IntersectionObserver`.
 - [ ] Transfer Sanity project ownership to a proper Organization under Boris (still just his personal account).
 - [ ] Prettier (low-priority chore).
+
+---
+
+## Session 08 — 2026-11-08
+
+### Goal
+
+Pick up the model detail page (`[slug]`) where Session 07 left off — static layout only, interactivity deferred to the GSAP phase. Along the way: a deep conceptual detour into Promises and dynamic routes, a full Header redesign, Footer fixes, and a schema decision (merging `mainPhoto` into `gallery`) that the model page's gallery design made necessary.
+
+---
+
+### 1. Promises and dynamic route params, from first principles
+
+The `[slug]/page.tsx` signature (`{ params }: { params: Promise<{ slug: string }> }`) triggered a long, necessary detour — not just "how do I type this" but "what is a Promise, actually."
+
+Landed on two separate ideas that kept getting conflated:
+
+- **Having a parameter** and **being a Promise** are unrelated. `getTalentBySlug(slug: string)` has a parameter (`slug`) that is a plain string, not a Promise — proof that "needs an input" doesn't imply "needs unwrapping."
+- **Why Promises exist at all**: JavaScript is single-threaded. If a slow operation (a network call to Sanity) blocked the whole program until it finished, nothing else could run meanwhile. A Promise is a ticket handed back immediately so the program can keep doing other things while the real value is prepared in the background; `await` is the point where *you* choose to pause and wait for that specific ticket to resolve. The restaurant analogy landed: the ticket isn't for the customer, it's so the kitchen can serve other tables while your order cooks.
+- Next.js wraps `params` in a Promise *by framework convention*, not because reading a URL segment is actually slow — it does this uniformly across every dynamic page so it can treat static and dynamic rendering the same way internally. `Page({ params })` is never called by our own code; Next.js calls it, passing `{ params: <Promise resolving to { slug: "max-g" }> }` whenever a request matches `[slug]`.
+
+### 2. GROQ: aliasing a computed field
+
+`"mainPhoto": gallery[0]` in a GROQ projection creates a *virtual* key in the query result, computed on the fly, without that field existing in the schema. This is what let the `mainPhoto` → `gallery` schema merge (next section) happen with zero changes to `getHomepageTalents.ts` or the Home grid's `Photo` component — they still ask for `talent.mainPhoto`, the query just computes it differently now.
+
+### 3. Schema decision: `gallery[0]` is now the only cover photo
+
+Removed the separate `mainPhoto` field from `talent.ts`. Reasoning:
+
+- Two fields (`mainPhoto` + `gallery`) meant two sources of truth that could drift — Boris could, in principle, set a cover photo that isn't even in the gallery array.
+- More importantly: the planned Phase 5 page transition needs the exact same photo visible on the Home grid and as the model page's "position 1" photo, for a shared-element animation to look seamless. Two independent fields can't *guarantee* that; `gallery[0]` read in both places structurally can't drift.
+- Boris reorders via Sanity's native array drag-and-drop — same mechanism as `homepageSettings.orderedTalents` — to choose the cover; no custom tooling needed.
+- `npx sanity schema extract --force && npx sanity typegen generate` (from `studio/`) regenerates both the schema snapshot and `sanity.types.ts` — same trap as before: `schema.json` is a frozen snapshot, editing `talent.ts` alone doesn't update it.
+- `getTalents.ts` (an older, unused duplicate of `getHomepageTalents.ts`, never referenced outside its own test) was found and deleted while auditing for leftover `mainPhoto` references.
+
+### 4. Header: rebuilt as a fluid 12-column grid
+
+Inspired by how swoonnyc.com builds its header — `grid-cols-12`, one cell per nav item (2/2/4/2/2), spacing and the logo scaling continuously with `clamp()` instead of jumping at breakpoints. `Logo.tsx` changed from a fixed height to `w-full h-auto`, so its size now comes entirely from whatever width its parent cell gives it.
+
+This one redesign produced a long chain of real bugs, each worth remembering:
+
+- **`NavLink`'s signature changed** (from `color` to `className` + an `external` flag, to let Instagram share the same styling path as internal links) but the mobile block's calls weren't updated to match — a TypeScript error, not a runtime mystery, once traced.
+- **Missing `hidden md:grid`** on the new desktop `<nav>` meant it rendered unconditionally, stacked on top of the mobile block, on every screen size.
+- **A leftover bare `grid` class** sitting next to `hidden md:grid` — redundant, and only didn't break mobile because Tailwind happens to generate `.hidden` after `.grid` internally (confirmed by compiling a test case, not assumed).
+- **`font-menu`'s own font-size fought the new fluid `clamp()` size** — same property set twice, with Tailwind's generation order deciding the winner. Fixed by giving `fluidText` an `md:` prefix and letting `font-menu` keep its original two-tier size as the real default; only the Header overrides it from `md:` up.
+- **The 12-column grid breaks on true phone widths** — at 768px there's ~128px per 2-span column (plenty), but a phone has ~60-70px — not enough for "CONTACT". Resolved by giving mobile its own simple `flex` block, switching to the grid only from `md:` (not `lg:`, since `md:` is exactly where there's first enough room).
+- **Side padding and the Home grid's padding never matched** — the header's `clamp()` curve almost never lands on the grid's fixed `px-4/5/16`, so "MODELS" never quite aligned with the first photo. Fixed by copying the grid's literal breakpoint values instead of inventing a separate curve.
+- **`max-w-[1800px] mx-auto`** caps the header (and, separately, the 4-column Home grid) from growing forever on ultra-wide monitors — past 1800px the layout just stops growing and centers, keeping proportions sane.
+
+### 5. Footer: route-aware, and a full-bleed CSS trick
+
+- Footer now returns nothing outside the known static routes (`/`, `/about`, `/contact`, `/legal/*`) — the model page gets no footer at all, confirmed as the final design decision.
+- The decorative ticker needed to visually span the true viewport edge-to-edge while living inside a `max-w-[1800px] mx-auto` parent. Standard trick: `w-screen` (ignore the parent's width entirely) + `mx-[calc(50%-50vw)]` (margin that re-centers the now-too-wide element against the *viewport* instead of the parent). One real bug along the way: a missing closing `]` silently dropped the whole margin utility, leaving the breakout only half-applied.
+- Email and phone number sizing moved from a fixed `text-7xl` to `clamp()`, calibrated against Miguel's own two real screens (MacBook 13" and an external monitor) rather than guessed numbers — same lesson as the Header: changing only a `clamp()`'s ceiling does nothing if the current viewport never reaches it; the *slope* (the middle term) is what actually governs the value at any real screen width.
+
+### 6. Model detail page: static coverflow gallery
+
+First dynamic route in the project, built mobile-first, then adapted to desktop.
+
+- `TALENT_DETAIL_QUERY` + `getTalentBySlug(slug)` — `$slug` is injected as a query parameter (same principle as a SQL prepared statement), never string-concatenated.
+- Layout: name + `InstagramIcon` (new component, same `currentColor` pattern as `Logo.tsx`), main photo (`gallery[0]`), a dynamic Height/Chest/Waist/Hips/Shoes grid that adds a 6th Suit-or-Dress column only when one of those fields is present (`talent.dress ?? talent.suit`, since a given talent only ever has one).
+- **Gallery fan, the actual design**: rather than track "which position is the active photo" (real complexity, deferred to Phase 5 since it only matters once there's real interactive state), `gallery[0]` is always the center, and `gallery[1..5]` / `gallery[6..10]` fan out symmetrically left and right.
+- 3D look: `perspective()` + `rotateY()` per thumbnail, **inline `style`, not a Tailwind class** — per-item computed values (a different angle for each thumbnail) can't be arbitrary Tailwind classes, since Tailwind only generates CSS for strings it can see literally in the source at build time, not ones assembled at runtime.
+- Explicit `zIndex` per thumbnail — without it, plain DOM paint order put the *farthest* photo on top (last rendered wins), backwards from the intended "next photo up" feel.
+- Progressively smaller + dimmer with distance, using `filter: brightness()` rather than `opacity` — opacity blends the photo toward the black background (reads as fading to black); `brightness()` dims the image itself while staying fully opaque.
+- `flex`'s default `justify-start` packs content against a box's own edge — on the left-side fan group, that meant the thumbnail *closest* to the counter floated wherever the group's natural content width happened to end, completely ignoring how wide the box itself was declared. `justify-end` fixed it: content now always hugs the edge nearest the counter, independent of the surrounding box's size.
+- A recurring Next.js dev warning ("width or height modified, but not the other") turned out to be a documented false positive (`vercel/next.js#47278`) once the actual aspect ratios were checked and confirmed consistent — not every console warning is a real bug.
+- Desktop reuses the exact same data (`leftPhotos`/`rightPhotos`) and math as mobile, just with fluid (`clamp()`-based) thumbnail sizing and spacing instead of mobile's fixed pixel values, tied to the same 1024→1800 reference points used everywhere else on the site.
+
+### 7. Commits this session
+
+Four commits, grouped by concern:
+- `feat(header): rebuild nav as a fluid 12-column grid`
+- `fix(footer): hide on unknown routes and fix fluid typography`
+- `refactor(sanity): merge mainPhoto into gallery, gallery[0] is now the cover`
+- `feat(model-page): add static model detail page with coverflow-style gallery`
+
+### Pending — Next Session
+
+- [ ] Finish tuning the desktop gallery/main-photo sizing on Miguel's actual external monitor (Dell S2722QC) — ceiling raised once already, may need another pass once real pixel measurements are available.
+- [ ] Desktop top padding (`pt-*`) still needs a properly measured `clamp()` — currently tuned by feel, not from a real window-width reading.
+- [ ] Tablet breakpoint for the model page gallery not explicitly verified — only mobile and desktop (`md:`) have been tested directly.
+- [ ] `public/instagram-logo-facebook-2-svgrepo-com.svg` is now unused (replaced by the inline `InstagramIcon.tsx` component) — safe to delete, left untouched this session.
+- [ ] `src/app/contact/page.tsx` still a pre-existing empty stub from an earlier session, untouched and uncommitted.
+- [ ] Write the actual content for `/legal/privacy`, `/legal/terms`, `/legal/impressum` — still outstanding.
+- [ ] Verify Logo.tsx's actual size discrepancy — still carried forward, unresolved since Session 05.
+- [ ] About/Contact — still blocked on Miguel's redesign.
+- [ ] Phase 5 (GSAP) backlog, now includes: the full interactive coverflow (drag/scroll/snap, reusing today's rotation/z-index/opacity groundwork), position-aware asymmetric fan opening, and the shared-element page transition from the Home grid's photo into the model page (depends on today's `gallery[0]` decision).
+- [ ] Transfer Sanity project ownership to a proper Organization under Boris.
+- [ ] Prettier (low-priority chore).
+
+---
+
+## Session 09 — 2026-11-08
+
+### Goal
+
+Finish the model detail page's desktop behavior — not new features, almost entirely responsive refinement. The session surfaced a design constraint that reshaped everything: scroll on this page is reserved for paging through photos (Phase 5), so the page itself must **never** scroll — name, photo, gallery, and measurements have to fit inside one viewport at any window size, not just look reasonably centered with some slack.
+
+---
+
+### 1. Sizing by one axis isn't enough — `object-fit: contain` solves both at once
+
+Early in the session the main photo was sized by width only (`clamp()` of `vw`, height following via `h-auto`), then flipped to height-only (`vh`-based) when the "must always fit the viewport" requirement came up. Both were wrong in isolation — Miguel's own words: *"tanto el alto como el ancho son importantes. Tenemos que armar pensando en alto y ancho."* A photo on a short-but-wide window needs width to be the limit; the same photo on a tall-but-narrow window needs height to be the limit — and which one "wins" has to be decided automatically, not picked in advance.
+
+The fix: give the photo's container **two independent constraints at once** (a `clamp()` height tied to `vh`, and either an `aspect-ratio` or a width `clamp()` tied to `vw`), switch `next/image` to `fill` mode, and let `object-fit: contain` scale the actual image to fit inside whichever constraint is tighter at that exact moment — never distorting, never overflowing either edge. This is the standard tool for "fit inside a box that itself has two independent limits," and it's a different problem than the `w-full h-auto` pattern used everywhere else on the site (which only ever had one real constraint).
+
+One follow-up bug from this: the container's `aspect-[448/610]` didn't exactly match the *actual* fetched image (`900×1222`, from the "request 2x" sizing convention) — 448:610 and 900:1222 are not quite the same ratio (a few pixels off from rounding), which left a sliver of empty "letterboxed" space inside the box. Corner-positioned elements (the counter, the Instagram icon) sitting at `left-2`/`right-2` landed in that empty margin instead of on the real photo edge. Fixed by making the box's aspect ratio match the *exact* numbers being requested from Sanity, not the display-size numbers.
+
+### 2. The `calc(100vh - X)` pattern: height that reserves room for everything else
+
+To guarantee the page never needs scrolling, the photo's height isn't a plain `vh` percentage — it's `calc(100vh - X)`, where `X` is a fixed pixel budget for everything *else* on the page (name, measurements, margins). This makes the photo's height self-balancing: whatever's left over after the fixed stuff is exactly what the photo gets, so the total can never exceed one viewport.
+
+Two real bugs came from `X` being wrong, not from the technique itself:
+- `X` was calculated assuming the header was `fixed` (floating, consuming no space) — once the header was changed to never be fixed on this page (see §4), the header started taking real space in normal flow, and `X` had to grow to account for it, or the formula under-budgets and scroll creeps back in.
+- A `clamp()` *ceiling* on the same height (`650px`, later `670px`) was being hit before the `calc()` term ever got a chance to run — meaning on a sufficiently tall screen, the photo was stuck at a fixed size while the `calc()` math (which is what actually prevents scroll) never engaged at all. The ceiling needs to be high enough that it only acts as a true safety cap, not as the normal operating value.
+
+### 2b. Vertical centering has a cost once content is capped
+
+`min-h-screen` + `flex flex-col justify-center` (added to solve "content crammed at the top on a short window," a request from two sessions ago) turned out to fight with the request above on a genuinely tall external monitor: once the photo hit its *intentional* maximum size, `justify-center` kept distributing the leftover space evenly above and below anyway — which, on a very tall screen, is a lot of leftover space, and reads as "too much gap" rather than "nicely centered." Removed the centering wrapper entirely in favor of a small fixed `pt-*` — the `calc(100vh - X)` formula is what actually guarantees no scroll; centering was only ever cosmetic on top of it, and past a certain screen height it stopped looking cosmetic and started looking broken.
+
+### 3. Two flexbox defaults that quietly break centering
+
+- **`min-width: auto` on flex items**: by default, a `flex-1` container refuses to shrink smaller than its content's natural width, even though `flex-1` sounds like "shrink to fit." The fan thumbnails are explicitly-sized (not intrinsically sized), so their container's "natural width" was the sum of all of them — once the window got narrow enough that this sum didn't fit, the container overflowed its own box instead of shrinking, silently dragging the whole row (and anything centered independently of it, like the name) sideways. Fixed with `min-w-0` (tells the browser shrinking below content size is allowed) plus `overflow-hidden` (clips whatever still doesn't fit, instead of spilling).
+- **Conditionally-rendered flex siblings break their own centering mechanism**: the left/right fan containers were wrapped in `{photos.length > 0 && (...)}`, so a talent with too few extra photos to fill *either* side (one photo total, in Iñigo's case) rendered with **zero** fan containers in the DOM. With nothing on either side pushing back, the main photo — which has no `flex-grow` of its own — just sat at the row's default `flex-start`, flush left. The fix: always render both `flex-1` containers (so they always contribute equal pull on both sides), and move the `.length > 0` check inside, around only the `.map()` that fills them.
+
+### 4. Header: never fixed on the model page
+
+Since this page is now designed to always fit one viewport with no scroll, a `position: fixed` header no longer needs to float independently above the content — `isModelPage` now skips `fixed` entirely (previously it was `lg:fixed`, fixed only from desktop up). Direct consequence: the header now takes real space in normal document flow on this page, which is *why* the `calc(100vh - X)` budget in §2 had to grow.
+
+### 5. Splitting extra photos evenly, by the real count — not a fixed slice
+
+The fan gallery was built around two fixed slices (`gallery.slice(1,6)` right, `gallery.slice(6,11)` left) — correct for a talent with 11+ extra photos, but silently lopsided for anyone with fewer. A 9-photo gallery (8 extra) was coming out 5-right / 3-left, because the right slice always claimed its fixed 5 first, leaving whatever remained for the left. Fixed by computing the real extra-photo count first, then splitting it down the middle (capped at 5 per side for very large galleries): `Math.min(5, Math.ceil(extraPhotos.length / 2))`.
+
+### 6. Measuring real screens instead of guessing `clamp()` ranges
+
+All of today's `clamp()` formulas (and most of the last two sessions') are anchored to `1024px → 1800px` as the "small screen → big screen" reference range. Miguel measured his own two screens via `window.innerWidth` in the browser console (first attempt was skewed low because DevTools was docked and eating into the page's own viewport — undocking it into a separate window gave the real number) and confirmed: MacBook ≈ `1024px`, external Dell monitor ≈ `1800px` — the exact pair already in use everywhere. Separately confirmed `1024px` is a real industry-standard breakpoint (matches Tailwind's `lg:`), and that `~1500px` reference widths (close to Tailwind's `2xl: 1536px`) for "where a design reaches its full intended size, then stops growing" is a documented, common pattern — not something invented for this project.
+
+### 7. Sanity: measurements and Instagram are now required
+
+Boris can no longer publish a `talent` without `height`, `chest`, `waist`, `hips`, `shoes`, and an Instagram link — the model page's layout assumes they're always present (a missing measurement would leave an empty grid cell; this closes that gap at the content-entry level rather than defensively in code). `suit`/`dress` stay optional, since they're intentionally mutually exclusive and a blanket `Rule.required()` on both would contradict that design.
+
+One non-obvious result: re-running `schema extract` + `typegen generate` after this change produced a byte-identical `schema.json`/`sanity.types.ts` — `Rule.required()` is a Studio-side *publish-time* check, not a type-level guarantee (a document saved before the rule existed could still hold `null`), so TypeGen keeps these fields nullable regardless. Same lesson as the `hasPhoto` guard from Session 06/07, from the opposite direction.
+
+### 8. An orphaned field, explained
+
+Sanity Studio started warning `Unknown field found` on `mainPhoto` for existing documents — expected, not a bug: the field was removed from the schema in Session 08 (merged into `gallery[0]`), but Sanity doesn't delete data out of existing documents just because its schema definition disappeared. Harmless for the live site (the code reads `gallery[0]`, never `mainPhoto`), but flagged a real follow-up: for talents that existed *before* the merge, nothing automatically guaranteed `gallery[0]` is the same photo that used to be `mainPhoto` — worth spot-checking.
+
+### 9. Commits this session
+
+Four commits:
+- `fix(header): never pin the header fixed on the model detail page`
+- `feat(sanity): require measurements and instagram on talent`
+- `fix(model-page): make the desktop gallery truly fluid, in both axes`
+
+(The schema regenerate step was re-run but produced no file changes — see §7.)
+
+### Pending — Next Session
+
+- [ ] Spot-check that `gallery[0]` matches the old `mainPhoto` for talents that existed before the Session 08 schema merge (Debora, Max G., etc.) — nothing migrated this automatically.
+- [ ] Clean up the orphaned `mainPhoto` field from existing Sanity documents (Studio's own "remove field" action, or ignore — it's cosmetic).
+- [ ] `public/instagram-logo-facebook-2-svgrepo-com.svg` still unused, still safe to delete.
+- [ ] `src/app/contact/page.tsx` still an untouched pre-existing stub.
+- [ ] Legal page content, Logo.tsx size discrepancy, About/Contact redesign — all still carried forward.
+- [ ] Back-arrow in front of "MODELS" in the header when on a model page — explicitly deferred until the active-model indicator dot is added to the Home grid.
+- [ ] Phase 5 (GSAP) backlog unchanged from Session 08, plus: today's scroll-reserved-for-gallery-navigation constraint is now a confirmed design requirement, not just an idea.
+- [ ] Transfer Sanity project ownership to a proper Organization under Boris.
+- [ ] Prettier (low-priority chore).
+
+**Starting point for next session**: the About page.
+
+---
+
+## Session 10 — 2026-11-09
+
+### Goal
+
+Build the About page's hero section from scratch, from two new Figma frames (desktop node `958-1210`, mobile node `913-655`) that fully supersede an old, already-abandoned draft. Mobile-first, no animations yet (GSAP is still deferred). This session is almost entirely about one hard problem — anchoring a photo to the exact edge of a letter in a giant, fluid headline, so it stays glued there at *any* screen size — and the handful of CSS fundamentals that problem forces you to actually understand, not just copy-paste.
+
+---
+
+### 1. `em` vs `vw` — the core distinction the whole session turned on
+
+Both are relative units, which is why it's easy to blur them together, but they answer two completely different questions:
+
+- **`em`** — "how big is THIS element's font right now?" `1em` always equals the current computed `font-size`. If that font-size is driven by a `clamp()`, everything sized in `em` scales *with the text*, automatically, at every pixel in between.
+- **`vw`** — "how wide is the browser WINDOW right now?" `1vw` = 1% of viewport width. It has no idea what font-size is in play anywhere on the page.
+
+They often move together (bigger window → usually bigger text too), which is exactly what makes the difference easy to miss — until the two diverge, which they did, repeatedly, this session.
+
+**Rule of thumb that came out of this**: use `em` when something needs to track *text* (follow a specific letter, scale exactly with a headline). Use `vw` when something needs to track the *screen* independently of any particular element's font-size — which turned out to be true of the mobile hero photo specifically, because Figma's mobile composition isn't a scaled-down version of the desktop one; it's a genuinely different layout (photo sized as ~56% of screen width, not anchored to any letter).
+
+### 2. Absolute positioning anchors to the nearest *positioned* ancestor — not to "wherever it visually looks closest to"
+
+The hero photo needed its top-left corner to touch the bottom-right tip of the "L" in "MODEL," at every screen size. First attempt: `position: absolute` on the `<Image>` as a *sibling* of the `<h1>`, both inside a `<section className="relative">`. Math was done correctly (`top`/`left` in `em`), but it drifted anyway as the window resized.
+
+Root cause: an absolutely positioned element's `top`/`left` are relative to the **padding edge of its nearest positioned ancestor** — full stop, regardless of which element it "looks like" it should track. The image's nearest positioned ancestor was `<section>`, not `<h1>`. The path from `<section>` to the actual letter went through things that don't scale proportionally with font-size — `<h1>`'s own `margin-top` (a fixed px value) and its padding (`px-4 md:px-5 lg:px-16`, a stepped value) — so the `em`-based offset and the real position of the letter were two different straight lines that only coincidentally matched at the one screen size it was eyeballed against.
+
+**Fix**: move the `<Image>` to be an actual *child* of `<h1>`, and put `position: relative` on `<h1>` itself. Now the image's `em` offsets are measured from `<h1>`'s own box — `<h1>`'s external margin and the section's padding are completely outside that box and stop contaminating the math. Once nested correctly, the anchor held *exactly*, verified with real numbers (see §4) — not just "looks fine."
+
+### 3. Normal document flow vs. absolute positioning: one pushes siblings, the other doesn't
+
+A second, related trap, later in the session: the small "we celebrate..." paragraph sits in normal flow between the `<h1>` and `<h2>` ("BERLIN BASED"). Giving the paragraph more `margin-top` to center it vertically also pushed "BERLIN BASED" further down the page — which looked like a completely unrelated bug at first.
+
+It isn't one: `<p>` and `<h2>` are plain flow siblings. Moving `<p>` down moves its own bottom edge down by the same amount, and `<h2>`, which starts measuring from wherever `<p>` ends, inherits that shift. The *photo*, by contrast, never had this problem, specifically *because* it's `position: absolute` — removed from flow, so nothing about its size or position pushes anything else around, and nothing before it in flow pushes it around either (its position is purely a function of its positioned ancestor, computed in §2). This is the real, practical difference between "flow" and "absolute" layout, learned by hitting the consequence of each.
+
+**Fix used tonight**: a compensating subtraction — reduce `<h2>`'s own `margin-top` by the same amount `<p>`'s was increased, so the cascade cancels out and `<h2>` lands back where it already was. Flagged explicitly as a patch, not the clean fix — the principled version (decouple `<p>` from flow entirely, e.g. `position: absolute` like the photo) is next-session work.
+
+### 4. Verify with real numbers, not screenshots — screenshots lie about precision
+
+Comparing two screenshots at different window widths, by eye, produced a long back-and-forth of "it's drifting" / "it's not drifting" that genuinely wasted most of an hour — screenshots at different physical resolutions and zoom levels aren't directly comparable pixel-for-pixel, and the eye is bad at judging "same proportion, different absolute size" versus "actually different proportion."
+
+What actually settled it, twice, was a short console snippet run directly in the browser:
+
+```js
+const h1 = document.querySelector('h1');
+const img = document.querySelector('h1 img');
+const h1Rect = h1.getBoundingClientRect();
+const imgRect = img.getBoundingClientRect();
+const fontSize = parseFloat(getComputedStyle(h1).fontSize);
+console.log({
+  fontSize,
+  leftEm: (imgRect.left - h1Rect.left) / fontSize,
+  topEm: (imgRect.top - h1Rect.top) / fontSize,
+});
+```
+
+Run at two very different window widths, the resulting `leftEm`/`topEm` matched to 4–5 significant figures once the image was correctly nested (§2) — conclusive, in a way no screenshot comparison could be. The same technique (measure real rendered positions, not the authored CSS values) was reused later to center the paragraph between the two headlines: compute `(h1.bottom + h2.top) / 2`, compare to the paragraph's actual current center, and the difference *is* exactly how much `margin-top` to add — no guessing.
+
+### 5. A recurring, specific `clamp()` mistake: changing the endpoints without recalculating the middle term
+
+Happened at least three times tonight, independently, on three different properties (image position, a margin-top, a second margin-top): adjusting a `clamp()`'s `MIN`/`MAX` bounds by hand, while leaving the linear `intercept + slope·vw` term untouched from a previous calculation. Since the linear term was derived specifically for the *old* bounds, it doesn't necessarily touch the *new* ones at the reference widths anymore — meaning the new floor or ceiling silently never activates in the range you actually care about, while the old (wrong) value keeps showing up instead.
+
+**The tell**: "it looks right at one end, wrong at the other, and I don't understand why" — exactly the symptom each time. **The fix is mechanical, not conceptual**: whenever either endpoint of a clamp changes, the slope and intercept *must* be recalculated from scratch with the new pair of (width, value) points — there's no shortcut, and this is precisely the repeatable calculation Miguel asked to learn to do solo, which is next session's first task.
+
+### 6. Mobile isn't a scaled-down desktop — it's a different composition, with its own unit system
+
+Early attempts tried to extend the desktop `em`-anchored "touch the letter" system all the way down to real phone widths (390–430px), reusing the same calibrated `em` values. It overflowed off the right edge of the screen — the anchor was *working correctly*, proportionally, but the desktop composition itself (headline width, photo size, how far right the touch-point sits) simply doesn't fit on a phone, because Figma's mobile frame isn't the desktop frame scaled down; it's its own layout with its own proportions (photo at ~56% of screen width, ~40% from the left edge, independent of the headline's font-size).
+
+**Resolution**: mobile and tablet use `vw`-based sizing (own calibrated percentages, matching Figma's actual mobile numbers), and only `lg:` (1024px+, where padding also finally becomes a long constant 64px run instead of a stepped value) switches over to the `em`-anchored system. Mixing the two systems at the *wrong* breakpoint (originally tried at `md:`, 768px) produced a visible size "jump" exactly at that breakpoint, because `vw` and `em` don't naturally agree at any arbitrary boundary — moving the handoff to `lg:` didn't remove the jump, it just moved the one unavoidable seam to the boundary that already has to exist for other reasons (padding, see below).
+
+### 7. Breakpoint-stepped padding reintroduces the exact bug the font-size clamp just fixed
+
+The headline's font-size was converted to one continuous `clamp(90px, ..., 300px)` spanning 375px → 1800px, eliminating an earlier jump at `md:`. But `<h1>`'s horizontal padding (`px-4 md:px-5 lg:px-16`) is still a *stepped* value — and since the photo's `left` offset is measured from `<h1>`'s padding edge (§2), any padding jump shows up directly as a sideways misalignment between the photo and the text, even though the font-size itself is now perfectly smooth. The photo's `em` calibration was done entirely within the `lg:` tier (1024–1800px), where padding happens to be constant at 64px for the whole range — which is *why* it worked there and nowhere else. Needed its own separately-calibrated `left`/`top`/`width`/`height` values per padding tier (mobile, `md:`, `lg:`), not one formula stretched across all three.
+
+### 8. Commits this session
+
+Three commits:
+- `feat(about): build fluid hero section with text-anchored photo overlay`
+- `chore(header): remove stray comments`
+- `fix(about): tighten BERLIN BASED margin-top ceiling to 200px`
+
+### Pending — Next Session
+
+- [ ] **Priority**: teach Miguel the full `clamp()` derivation + live-measurement workflow as a repeatable *process* he can run solo (not something he has to screenshot-and-ask for every time) — explicit ask from tonight, this is the first thing to do next session, before any new feature work.
+- [ ] Paragraph ("we celebrate...") still isn't quite vertically centered between the two headlines on the largest screens — needs a fresh `getBoundingClientRect()` measurement pass (§4) now that the headline, photo, and `h2` margins have all settled.
+- [ ] The `<p>` → `<h2>` margin cascade (§3) was patched with a compensating subtraction, not fixed at the root — consider making `<p>` `position: absolute` (like the photo) so it stops pushing `<h2>` around entirely.
+- [ ] Rest of the About page: photo + "MODEL AGENCY"/"BERLIN BASED" hero is the only section built. Still needed: two quote blocks (group photo + "successful representation..." / "personal, strategic and selective..."), the Boris Kralj photo + quote + founder credit, and reusing the existing global `<Footer />` (already confirmed to need no changes for `/about`).
+- [ ] All Session 09 pending items carried forward unchanged (mainPhoto spot-check, orphaned field cleanup, unused SVG, contact page stub, legal pages, Logo.tsx size discrepancy, back-arrow nav idea, Phase 5 GSAP backlog, Sanity org transfer, Prettier).
+
+**Starting point for next session**: the clamp/measurement teaching session Miguel asked for, *then* the rest of the About page.
+
+---
+
+## Session 11 — 2026-11-10
+
+### Goal
+
+Close out two live bugs left over from the hero section (tablet spacing, mobile photo overlap), then scope the About page's remaining sections from Figma before building them.
+
+---
+
+### 1. The "no cambio nada" hero-gap bug — root cause was a missing third tier, not a caching issue
+
+The previous session's leading hypothesis was a stale dev-server cache (the same fix had resolved an earlier, similarly-symptomed bug that same day). A full `rm -rf .next` + restart + fresh tab did **not** fix this one — ruling that out conclusively. The real cause: the gap between "AGENCY"/the paragraph/"BERLIN BASED" only had two values (`mobile` and `desktop`), but the headline's font-size and photo size jump hard at `md:` (768px) *and again* in how they behave through the tablet range — a flat two-tier gap can't track a composition that has three visually distinct states. **Fix**: added a third flat value, `--spacing-hero-gap-tablet: 120px`, so mobile/tablet/desktop each get their own number.
+
+### 2. `min()` is the mirror of `max()` — a ceiling-only tool, for a *bounded* range
+
+The mobile hero photo (`w-[54.22vw] h-[74.12vw]`, pure `vw`, no bound) grew large enough on bigger phones (~487px+) to visually overlap "BERLIN BASED" before the `md:` breakpoint ever kicked in. The project's "no ceiling" rule (Session 10, `docs/DESIGN-SYSTEM.md`) is specifically about *open-ended* desktop growth — it doesn't apply inside a tier that's going to end at a hard breakpoint anyway (mobile dies at 768px no matter what). Mechanically:
+
+- `max(floor, fluid)` — only a **lower** bound, grows forever above it.
+- `min(fluid, ceiling)` — only an **upper** bound, shrinks forever below it.
+- `clamp(min, fluid, max)` is literally `max(min, min(fluid, max))` — both bounds combined. Use only the half you actually need.
+
+**Fix**: measured the width where the overlap starts in DevTools (487px, photo height computed = 360px there), then capped both dimensions with `min()`: `w-[min(54.22vw,264px)] h-[min(74.12vw,360px)]` — grows normally up to 487px, frozen from there to the `md:` handoff.
+
+### 3. Figma scoping: the hero's node IS the whole page, and prototype-only content doesn't show in a static export
+
+Asked Miguel for "the new frames" for the next About section (group photo + quote blocks + Boris Kralj) — turned out to be the *same* two node IDs already used for the hero (`958:1210` desktop / `913:655` mobile). A screenshot of the full node (not just the viewport-height crop used for the hero) revealed the entire page already exists in that one frame: hero → white block ("FOR US, SUCCESSFUL REPRESENTATION...") → a *second* text block ("OUR APPROACH IS PERSONAL, STRATEGIC AND SELECTIVE...") that didn't render in the static screenshot at all → Boris Kralj → footer. The second text block only appears in Figma's interactive Preview/prototype mode: on **desktop**, the 3-models photo stays pinned while the two text blocks swap as the user scrolls past (classic scroll-pin, will need GSAP ScrollTrigger — already in the stack for the talent-page glitch effect). **Mobile has no pin** — everything stacks in normal flow.
+
+**Lesson**: a Figma top-level node can represent an entire page, not just the section you built from it first — screenshot the *full* node height before assuming scope. And static screenshots miss anything gated behind scroll/click interaction; Preview mode is the only way to see it.
+
+### 4. Commit
+
+`refactor(design-system): migrate Header/Home/About to fluid tokens` (`5812261`) — bundles the tablet hero-gap tier, the mobile photo `min()` fix, and the `px-gutter`/logo-sizing migration for Header and Home that had been pending since Session 10.
+
+### Pending — Next Session
+
+- [ ] Build the white-block + Boris Kralj sections: GSAP ScrollTrigger pin on desktop, normal stacking on mobile (animation style for mobile still undecided). This is **Phase 5** work, scheduled for a dedicated session — not immediately next.
+- [ ] Header nav text still on its own ad-hoc clamp, not yet on the `step` scale (see Session 12).
+- [ ] Footer and `[slug]/page.tsx` not yet migrated to the token system.
+- [ ] Logo aspect-ratio discrepancy (111×24 vs 220×71 — different ratios for "the same" logo) flagged earlier, never actually resolved.
+
+---
+
+## Session 12 — 2026-11-12
+
+### Goal
+
+No new building. A dedicated conceptual review of `globals.css`, end to end, before starting the next About page section — Miguel asked for this explicitly, setting Phase 5 (GSAP/ScrollTrigger) aside entirely for the day. The session surfaced a real, previously invisible bug and produced a cleaner, more defensible rule for *where* to put a ceiling on a fluid value.
+
+---
+
+### 1. Why `font-menu` and `animate-focus-pull` are two separate utilities, not one
+
+Starting question: why not merge them and stop "repeating `@utility`"? Answer, with evidence from the actual code: the talent grid's `<Image>` only ever needs the animation (it's a photo, no text) and the name `<span>` needs *both* at once (`font-menu` **and** `group-hover:animate-focus-pull` on the same element). One utility = one job, composed per element as needed — exactly the point of Tailwind's atomic-class model. Fusing them would force every element that needs one to also carry the other.
+
+### 2. Reconstructing a fluid formula's slope/intercept from its two real reference widths
+
+`font-menu`'s font-size, `max(10px, 8.55px + 0.360vw)`, reproduces exactly from `10px @ 402px` → `14px @ 1512px` (the project's two standard Figma reference widths):
+
+```
+slope      = (14 − 10) / (1512 − 402) = 0.0036  →  0.360vw
+intercept  = 10 − 402 × 0.0036 = 8.55px
+```
+
+Same mechanical check Session 10 asked Miguel to learn — applied here to an *existing* token instead of a new one, to confirm he could read a formula backwards and not just write one forwards.
+
+### 3. A tangent worth remembering for Phase 5: per-word text-split reveals
+
+While poking at an inspiration site's DevTools, Miguel found each word of a paragraph wrapped in its own `inline-block` div, inside a container flagged for a scroll/load-triggered reveal. That's the standard "stagger reveal" pattern (GSAP's `SplitText` plugin does this automatically) — `inline-block` per word keeps normal text wrapping while letting each word animate independently. Not built, just filed away for when Phase 5 starts.
+
+### 4. The real bug: `--font-size-step-X` is not a Tailwind v4 namespace — `--text-step-X` is
+
+Miguel proposed `--text-step-X` as an alternative to the existing `--font-size-step-X` scale. Rather than guess which was "more correct," compiled both through the actual installed Tailwind build (`node_modules/@tailwindcss/node`, v4.3.3) with a throwaway test file:
+
+```css
+@theme { --font-size-step-0: 1.111rem; --text-step-9: 2.222rem; }
+```
+
+Result: `.text-step-9 { font-size: var(--text-step-9); }` was generated. `--font-size-step-0` did not appear *anywhere* in the output — not as a utility, not even as a plain CSS variable. Tailwind v4's real theme namespace for font-size is `--text-*` (confirmed independently by grepping the installed `tailwindcss/theme.css`, which defines `--text-xs`, `--text-sm`, etc.). The entire `--font-size-step--2`…`step-6` scale had been dead code since the day it was written — invisible only because nothing had used `text-step-X` as a class yet. Same silent-failure shape as the `mt-hero-gap-mobile` naming confusion from the previous session, different root cause. Fixed by renaming the whole scale to `--text-step-X`.
+
+### 5. The ceiling rule, refined twice in one session
+
+First pass (Miguel's own framing): a binary split — "composition" elements (serif words, hero photos, decorative lines, big in-composition gaps, full-bleed side margins) grow forever; "reading/UI" elements (body text, menu, buttons, mono statements) grow a little then stop. This immediately explained why the type scale needing a ceiling wasn't actually a contradiction of Session 10's "no ceiling" rule — it just meant the type scale belongs in the *other* category.
+
+Second pass (an external analysis of award-winning sites Miguel brought in) refined it further: almost nothing should freeze exactly at the original Figma reference width (1512). Composition elements keep growing with no ceiling at all; *everything else* should keep growing a bit past 1512 and only freeze around **1920–2560** — "same growing line, just move the stop further out." Verified the worked example from that analysis by hand (`step-0`'s formula gives 14px @ 1512, ≈14.7px @ 1920, ≈15.9px @ 2560 — all checked and correct) before trusting it.
+
+**Caught two real mistakes applying this rule:**
+- Gutter's first rem-conversion attempt (`clamp(1rem, -1.11rem + 8.404vw, 6.83rem)`) used the *correct* ceiling value (6.83rem ≈ 109px) but a recalculated slope that reaches that ceiling at 1512, not 2560 — the exact mistake the rule exists to prevent, just disguised as a "new" formula instead of an obviously-wrong number. Fix: keep the *original* slope/intercept (it already passes through the real Figma-derived points) and only change the clamp's third argument.
+- Miguel's own stated rule classifies "side margins, if the layout is full-bleed" as a *no-ceiling* composition element — and Vvook *is* full-bleed (confirmed: `max-w-[1800px]` was deliberately removed from Header/Home in Session 11). That rule was superseded by the more refined one before it was ever applied, which was the right call in the end (gutter does get a ceiling, just a high one) — but worth noting the contradiction existed for a few messages, since the rule itself evolved mid-session.
+
+### 6. Concrete changes made to `globals.css` and `about/page.tsx`
+
+- `--font-size-step-X` → `--text-step-X` (the real bug fix, §4), each ceiling recalculated to ~1920 (steps −2 to 1) or ~2560 (steps 3–6) instead of 1512.
+- `--spacing-gutter` converted from `px` to `rem` (matches the accessibility rule already in `docs/DESIGN-SYSTEM.md` — `rem` respects browser text-zoom, `px` doesn't) and given a ceiling at 2560 (`clamp(1rem, -0.0865rem + 4.3243vw, 6.83rem)`).
+- `font-menu`'s font-size given its own ceiling (`clamp(10px, 8.55px + 0.360vw, 15.46px)`, computed at 1920) — it was still plain `max()`, i.e. no ceiling at all, even after the rule was adopted for everything else.
+- New `body-menu`/`font-body` utility for the hero paragraph, with its own bespoke 13→14px formula (deliberately *not* reusing `--text-step-0`, which floors at 12px — a different, smaller target than the Figma-specified menu/paragraph sizing).
+- New `hero-title` utility (`font-serif`, `22.89vw`/`16.4vw` via `md:`, `line-height: 0.8`) to stop repeating the exact same three declarations on both `h1` and `h2` in `about/page.tsx`.
+- `--spacing-hero-gap-desktop` converted from a flat `235px` to a fluid `15.54vw` (reproduces 235px exactly at the 1512 reference, now grows slightly beyond it instead of freezing forever) — applying the Session-11-pending question about whether the desktop hero-gap tier should ever grow.
+- Caught and fixed a `font-body` vs `body-menu` class/utility name mismatch while reviewing — same silent-no-op shape as §4, just in component code instead of the theme.
+- `--font-display` renamed to `--font-mono` — noted but **not** fixed: `style-guide/page.tsx` still references the old `font-display` utility class, which no longer exists. Left as a known, filed-away loose end.
+
+### 7. Commit
+
+`fix(design-system): correct token namespace and ceiling conventions` (`202fb12`).
+
+### Pending — Next Session (Saturday)
+
+- [ ] A dedicated pass on *when* to use `vw` vs a fixed point vs needing a ceiling at all — Miguel wants this made explicit as a reviewable decision tree, not something he has to re-derive from scratch each time.
+- [ ] Revisit `about/page.tsx` for further simplification now that `hero-title`/`body-menu` exist — may or may not have more duplication worth collapsing.
+- [ ] Fix the dangling `font-display` → `font-mono` rename in `style-guide/page.tsx` (§6, filed, not urgent).
+- [ ] Phase 5 (GSAP ScrollTrigger pin + per-word text-split reveal, §3 of this session) still not started — intentionally deferred again.
+- [ ] All Session 11 pending items not covered above (Header nav text scale migration, Footer/model-page token migration, Logo aspect-ratio discrepancy) still open.
+
+---
+
+## Session 13 — 2026-11-16
+
+### Goal
+
+A long, single-day push: swap the loaded mono font, unify the Footer across breakpoints, fix two real bugs on the model detail page, then build the About page's mobile-only white-block and founder sections from Figma. Ends with the "tablet reuses desktop" decision for the next unbuilt piece.
+
+---
+
+### 1. Client font swap: Inconsolata → Anonymous Pro, and a font-token bug caught (and half-fixed) along the way
+
+Client changed the mono typeface. Verified the swap actually worked by reading the real compiled CSS rather than trusting "I changed it everywhere" — it did, but exposed a second, more subtle issue: `--font-mono` in `globals.css`'s `@theme` was rewritten to reference `var(--font-anonymous-pro)`, a variable name the Next.js font loader (`layout.tsx`) never actually exports — it still calls its export `--font-mono`, same name as the Tailwind theme role token. That's the identical self-reference trap from Session 12, just via a *missing* variable instead of a *circular* one this time. It doesn't currently break anything, for the same reason as before: Next.js's own font-loader CSS is unlayered, Tailwind's `@theme` output lives in `@layer theme`, and unlayered rules always win over layered ones regardless of source order — so the correct value still wins the cascade by accident. Flagged as a real but non-urgent fix: rename the loader's `variable` to something distinct (e.g. `--font-anonymous-pro`) so the two names stop colliding.
+
+### 2. Footer: mobile unified with desktop, plus a `padding-inline` vs `padding-left` cascade surprise
+
+Mobile Footer used to show only a copyright line; desktop had the full ticker/email/phone/legal block. Merged into one responsive tree (eliminates the need for a dedicated `/contact` page later — the footer itself carries full contact info everywhere). Phone number became a real `tel:` link on mobile (styled like the email link, white) with `lg:pointer-events-none` to keep it inert-but-grey on desktop, where dialing a phone number does nothing useful.
+
+One CSS lesson mid-build: `px-gutter` (which compiles to `padding-inline: var(--spacing-gutter)`) and a later `pl-16` (`padding-left: ...`) on the *same* element don't do what you'd expect from reading them in source order — Tailwind emits `pl-16` *after* `px-gutter` in the compiled stylesheet regardless of the order they're written in the class string, so `pl-16` wins the left side specifically, while `px-gutter`'s *right* side keeps applying untouched. Removing `px-gutter` entirely therefore only changes the right padding — which looked like "nothing happened" because the text wasn't reaching that edge anyway. Verified by actually compiling both utilities and reading the generated CSS side by side, not by guessing from class names.
+
+### 3. Model detail page: two real bugs, both about *where CSS measures from*
+
+- **Gallery fan asymmetry**: the mobile photo "fan" on either side of the counter had both containers anchored toward their own *outer* (screen) edge (`justify-start`/`justify-end` picked the wrong direction for the left side specifically). When one side had a different photo count than the other, the *inner* edge — the one that actually matters, since it sets the distance from the counter — landed in a different place each time, because the stack's total width differs but the fixed point was the wrong end of the box. Fixed by anchoring both sides toward the counter instead of toward the screen edge, matching what the desktop version already did correctly.
+- **Overlay position nesting**: after moving the talent name onto the photo as a bottom overlay, the gallery counter and Instagram icon — originally positioned `top-full` relative to the *whole photo* — got nested one level too deep (inside the name's own small flex wrapper), so `top-full` started measuring from that tiny wrapper's height instead. Same root cause as Session 10's "absolute positions relative to the nearest positioned ancestor, not wherever it visually belongs" lesson, just a year-later recurrence on a different page.
+
+### 4. About page, mobile only: the white-block statement sections + founder quote
+
+Built from the same Figma node already used for the hero (`958:1210`/`913:655` — confirmed again this session that one node can be an entire page). Pulled real values this time via `get_design_context` after guessing wrong from memory of an old screenshot — caught and corrected: the statement headlines are Playfair Display (a `font-title` utility, serif, not mono), the small paragraphs are solid black/white (not grey, despite the hero paragraph's grey precedent), and the backgrounds/colors mostly matched existing tokens except the statement text itself, which Figma specifies as literal `black`/`white`, not the `vvook-black`/`vvook-white` tokens.
+
+Smaller lessons from this build, each hit live and fixed on the spot:
+- **`flex-flex-col` is not `flex flex-col`** — a single hyphenated string isn't two classes; without a real flex container, `gap` silently does nothing and children just stack by block-level default (which can coincidentally look right, masking the bug).
+- **Margin-collapse through the parent**: `margin-top` on a section's first child collapses with the section itself if the section has no padding/border, pushing the *whole section* down instead of creating space inside it — the fix is `padding` on the section, not `margin` on the child. Confirmed the "90px gap between two paragraphs" case correctly needs `gap` on a flex wrapper instead, per `docs/DESIGN-SYSTEM.md`'s existing rule, specifically because `gap` never has this collapsing behavior.
+- **JSX strips whitespace across line breaks between sibling elements** — `<span>WORD</span>` on one line and `<span>NEXT</span>` on the next, with nothing but a newline+indentation between them, renders with *zero* space, because JSX's whitespace-collapsing rule treats any run of whitespace containing a newline as if it weren't there. Fixed with an explicit `{" "}` between the two spans — that's a JS expression, not raw JSX whitespace, so it survives.
+- **A `position: relative` box always paints above static (non-positioned) siblings, regardless of DOM order.** The Boris photo (given a `scale-120` zoom with no `overflow-hidden` on its `relative` wrapper) visually overflowed into the space where the founder quote sat — and because the photo's wrapper was positioned and the quote wasn't, the photo painted on top and hid the text entirely, even though the quote came later in the markup. The real fix is `overflow-hidden` on the photo's wrapper (clip the zoom at its own box); a large padding "fixed" it only by accident, by pushing the text physically outside the overlap zone.
+- **A block-level element narrower than its container doesn't center or right-align itself** — it just sits at whatever the default (left, normally) alignment is, leaving the unused width looking like a stray margin on the other side. `block` + `ml-auto` is the fix for "pin this fixed-width element to the right of a wider container."
+- **Cropping (`object-fit`/`object-position`) and zooming (`transform: scale()`) are different tools.** `object-cover` + `object-position` only choose *which part* of an image is visible inside its box — they never make the subject bigger. An actual `scale()` transform (with `overflow-hidden` on the parent to clip the result) is what makes something look closer.
+- `object-position`'s vertical percentage is easy to get backwards: `0%` keeps the *top* of the image visible (crops the bottom — cuts off feet); `100%` keeps the *bottom* visible (crops the top — removes headroom). Got this backwards on the first attempt.
+
+### 5. Scope decision for next session
+
+Tablet will reuse the **desktop** composition (the scroll-pinned layout, not yet built), not get its own third variant — so this section's eventual breakpoint split is mobile-vs-(tablet+desktop), a two-way split like `md:hidden`, not the three-tier mobile/tablet/desktop pattern used for the hero's `hero-gap`.
+
+### 6. Review before closing — caught in the final read-through, not yet fixed
+
+Three content issues, left for Miguel to correct since they're copy, not code: **"SUCCESFUL"** → missing an S (should be "SUCCESSFUL"); **"WE RESPRESENT"** → extra R (should be "WE REPRESENT"); and the founder's name is spelled **"KRAJL"** in three places (visible text + two `alt` attributes) when it should be **"KRALJ"**.
+
+### 7. Commits this session
+
+Four commits, split by work unit rather than by file:
+- `fix(design-system): rewire font tokens, add font-title utility` (`49609cc`)
+- `refactor(footer): unify mobile and desktop content, add tap-to-call` (`9eaee75`)
+- `fix(model-page): overlay name on photo, balance gallery fan symmetry` (`3bdc830`)
+- `feat(about): build mobile white-block and founder sections` (`ddc9661`)
+
+### Pending — Next Session
+
+- [ ] Fix the three content typos from §6 (quick, not code).
+- [ ] Rename the font loader's `variable` (§1) so `--font-mono` stops relying on the unlayered-rule accident to work.
+- [ ] Build the About page's tablet+desktop composition (scroll-pinned photo + swapping text, Boris section) — Figma frame already linked, GSAP ScrollTrigger concept still to be taught first per Miguel's standing request.
+- [ ] Decide whether the Boris photo's final crop (`scale-120`, `object-[center_145%]`, `h-[140vw]`) is the final tuning or still provisional.
+- [ ] All earlier-session carried-forward items (Header nav text scale, Logo aspect-ratio discrepancy, `font-display` dangling reference in `style-guide/page.tsx`) still open.
+
+---
+
+## Session 14 — 2026-11-17
+
+### Goal
+
+Build the About page's TABLET breakpoint for the three remaining sections (white block, models photo + "our approach" text, Boris founder section), then a first pass at redesigning the Footer's legal row. Revises Session 13's closing plan along the way: tablet ended up as its own distinct composition, not a straight reuse of desktop.
+
+---
+
+### 1. White block: the mandatory space scale existed only on paper
+
+`docs/DESIGN-SYSTEM.md` has required a fluid `--space-*` scale since Session 10, but it was never actually added to `globals.css` — only the type scale (`--text-step-*`) made it in. So `gap-22.5`/`ml-36.5`/`mb-13.5` (flat Tailwind spacing) stayed fixed while `font-title` grew with the viewport, crowding the two paragraphs together as the screen widened.
+
+Pulled the real Figma mobile measurements via `get_design_context` rather than guessing — and the existing px values turned out to already be Figma-accurate (90px gap, 146px indent, 54px bottom space). The bug was never wrong numbers, it was *frozen* numbers next to a growing font.
+
+Converted the second paragraph to a `max-w` `clamp()` box with hardcoded `<br/>`s removed (reusing the fixed-font-size + constrained-box = predictable-wrap pattern from the desktop section) — then put the `<br/>`s back once tablet's wider box needed the exact same 8-line grouping Miguel had designed; confirmed harmless at mobile, since the narrower box already wrapped there on its own.
+
+Two syntax bugs caught by re-reading the file instead of guessing from a screenshot: a missing `]` silently dropped the entire `max-w` utility (Tailwind discards malformed arbitrary values rather than erroring), and a `clamp(min, val, max)` written with `min > max` degenerates to a frozen constant — per spec, `clamp()` always returns `min` when `min` exceeds `max`, ignoring the preferred value entirely.
+
+### 2. Models photo + "our approach" text: two columns, flipped visually without touching the DOM
+
+Wrapped the previously-separate `<Image>` and text `<section>` into one shared `md:grid` parent, then used `order-1`/`order-2` to swap which column each one visually occupies (text left, photo right) at tablet — while keeping mobile's existing DOM order (photo, then text) untouched, so its stacked rendering needed zero changes.
+
+Sized the photo as a percentage of its own grid column plus `aspect-ratio`, not `vw` — the same fix applied to the Boris photo last session, now proven on a second section.
+
+Found a real bug through testing: pushing the text item down with `margin-top` while the parent grid used `items-center` silently grew the shared ROW (margin counts toward an item's box height), which re-centered the PHOTO too and visibly separated it from the white section above. Padding does the exact same thing, for the same reason. Fixed with `translate-y` instead — a transform applies after layout is already computed, so it can never inflate a shared grid row's height.
+
+### 3. Boris section at tablet: desktop's structure, inverted
+
+DOM order (photo, then text) already matched the desired visual order here, so no `order` trick was needed — unlike section 2. One sign-flip worth remembering when mirroring a layout: desktop's `pl-[15%]` (biasing text toward the photo on its right) had to become `pr-[15%]` once the photo moved to the left — same intent, opposite side.
+
+Built as a brand-new `<section>` rather than retrofitting mobile's markup: mobile's full-bleed `Boris_mobile.jpg` treatment (`scale-120`, `h-[150vw]`) is too different from desktop's boxed, `aspect-ratio`-constrained approach to share classes cleanly. Reuses desktop's photo asset and structure with its own tablet-scaled numbers.
+
+### 4. Footer legal row: first pass at a redesign, not finished
+
+Miguel shared an AI-drafted "Contact Iris" handoff doc (a future scroll/click-triggered full-screen contact overlay) and asked for a read, not an implementation. Clarifying it surfaced that the two trigger paths are not symmetric, despite the draft's single unified `p = max(scrollP, clickP)` model: reaching it by scrolling to the end is just the page's last in-flow section (no close button, can't scroll further, scrolling back up is how you leave); reaching it by clicking "Contact" is a real overlay with a CLOSE button, where the background stays scrollable and dismissal only happens via explicit close — never by scroll. That whole feature (and its GSAP transitions) is deferred to a dedicated animations session, per the standing rule to teach ScrollTrigger before writing any of it.
+
+Split out the one piece that's pure layout, no animation: the Footer's legal row.
+- Collapsed three stacked columns (legal links / address / site credit) into three single lines joined by `·` separators.
+- Replaced the draft's "everything white at 70% opacity" suggestion with Miguel's own clearer convention — white means link, grey means static text — a deliberate override of the AI draft, not an oversight.
+- `items-end` (box-edge alignment) misaligned the separator dots against the links, because the dots didn't share the links' font-size utility. Same root cause as the "BORIS KRALJ"/"FOUNDER" baseline bug from two sessions ago, recurring on a new element — `items-baseline`/matching font-size is the fix once sizes differ.
+- Not finished: mobile stacking (`flex-col`/`md:flex-row`) was proposed but not yet confirmed applied in the file; moving the phone number above the address is still an open question — scope (mobile-only vs. all breakpoints) and sizing (keep it large, or shrink to match the address) both undecided.
+
+### 5. Known bug introduced this session, not yet fixed
+
+`about/page.tsx` still references `/Boris june 2026_4.jpg` in two `<Image>` tags (the original desktop Boris section). That file was renamed mid-session — git's rename detection confirmed it's byte-identical to the new `Boris_mobile.jpg` — and a separate `Boris_desktop.jpg` now exists too. Both old references will 404 in the browser until updated to the correct new filename.
+
+### 6. Closed from Session 13
+
+The three content typos flagged in §6 last session ("SUCCESFUL", "WE RESPRESENT", "KRAJL") are no longer present in the file — fixed outside this conversation at some point, confirmed by reading the current file.
+
+### 7. Commits this session
+
+Two commits, split by work unit:
+- `feat(about): build tablet layout for white block, models, and Boris section` (`937798a`)
+- `refactor(footer): restructure legal row to inline groups with mobile stacking` (`51b5bd7`)
+
+### Pending — Next Session
+
+- [ ] Fix the two broken `/Boris june 2026_4.jpg` references in `about/page.tsx` (§5).
+- [ ] Decide and finish the Footer legal row's mobile stacking + phone/address repositioning (§4).
+- [ ] Contact Iris: once the two-trigger interaction model is fully settled, split its STATIC final-state visuals (buildable without GSAP) from its TRANSITIONS (deferred, needs ScrollTrigger concept taught first).
+- [ ] Revises Session 13's plan: tablet did NOT reuse desktop's composition directly — it ended up as its own grid/order variant per section. Worth remembering for future breakpoint work: "reuse desktop" is a starting hypothesis, not a commitment.
+- [ ] The section 13 TODO about the About page's scroll-pinned photo + swapping text (white block section 2, "OUR APPROACH"/"WE SUPPORT") is still open and still blocked on the same thing: GSAP ScrollTrigger concept not yet taught.
+- [ ] Rename the font loader's `variable` so `--font-mono` stops relying on the unlayered-rule accident to work (carried forward, untouched this session).
+- [ ] All earlier-session carried-forward items (Header nav text scale, Logo aspect-ratio discrepancy, `font-display` dangling reference in `style-guide/page.tsx`) still open.
+
+---
+
+## Session 15 — 2026-11-18
+
+### Goal
+
+Build the standalone Contact page (mobile + desktop) from new Figma frames, add active-page indicators and a working Close button to the Header, fix a cluster of tablet bugs on the model detail page, install GSAP, and attempt a branded "Welcome Page" loading sequence — which ran into a real, documented Safari bug serious enough to abandon the feature rather than engineer around it tonight.
+
+---
+
+### 1. Contact page: reusing what already existed instead of rebuilding it
+
+Pulled two new Figma frames (mobile `1320:21`, desktop `1320:62`) for a yellow-circle "iris" contact screen. Two reuse wins before writing anything new:
+- The "Vvook" wordmark inside the circle isn't a new asset — it's the same `<Logo>` component the Header already uses, just rendered black instead of yellow/white.
+- The circle itself is a plain `rounded-full bg-vvook-yellow` div, not an exported SVG.
+
+Mobile and desktop ended up as genuinely separate blocks (not one block reshaped with `md:` overrides) once mobile needed its own one-off fixes (`height`, centering) that didn't apply to desktop — confirmed again this session that splitting is the right call once a tier needs real tuning, not just repositioning, matching the Legals/copyright/site-credit pattern from Session 14.
+
+One true centering bug: `flex justify-between` on the bottom Legals/copyright/Site-by row doesn't center the middle item on the page — it balances the GAPS between unequal-width siblings, which isn't the same thing. Fixed with `grid-cols-[1fr_auto_1fr]`: the middle column sizes to its own content, and the two outer `1fr` tracks are forced equal, so whatever's left over splits evenly and the middle is mathematically centered regardless of how wide Legals or Site-by are.
+
+### 2. Header: active-page dots, a real Close button, and a mix-blend-mode dead end
+
+Added a small dot next to whichever nav item matches the current route (color flips black/yellow with the page background, same logic already driving `logoColor`). The dot is **always rendered**, toggled with `invisible` rather than conditionally mounted — conditionally mounting it caused two bugs at once: the shared grid row's height changed when the taller sibling (the logo) disappeared, and removing a middle grid child shifted the remaining children's auto-placed columns. Same family of bug as the Boris-section grid issue from two sessions ago, now confirmed on a third kind of layout.
+
+Contact ↔ Close: the link becomes a `<button onClick={() => router.back()}>` only when already on `/contact`, so closing returns to whatever page the user actually came from — a plain `<Link href="/">` would always dump them on home regardless of where they started.
+
+Spent real time on `mix-blend-mode` for the nav text/logo, hoping it would auto-adapt against whatever's behind the fixed header (flat page color or, eventually, the photo grid). DevTools confirmed the property computed correctly, but visually nothing blended — `position: fixed` always creates its own stacking context, and `mix-blend-mode`'s backdrop only sees content painted within that same context. Since the header has no background of its own, there was nothing within its isolated context to blend against. Confirmed by testing (removing `z-10` didn't fix it, just broke the stacking order) that this isn't a quick CSS fix — the real solution is the site's scroll being JS-simulated (GSAP ScrollSmoother, no `position: fixed` anywhere) so header and content share one real stacking context. Reverted to the plain `isHome`-based color swap for now; this is explicitly future ScrollSmoother-phase work, not a pre-animations CSS task as first assumed.
+
+### 3. Model detail page: tablet gets its own Sanity crop instead of fighting CSS
+
+Tablet was silently sharing mobile's markup unchanged, so the tall mobile photo crop (902:679-ish) stretched to fill a much wider tablet viewport, and the gallery fan — anchored to the screen edges (`-left-2`/`-right-2`) rather than to the centered counter — drifted further away as the viewport widened.
+
+Tried fixing the photo's shape with `aspect-ratio` + `object-cover`/`object-contain` first — wrong tool. `cover` crops to fill a mismatched box (the "weird zoom" that cut off the model's head), `contain` avoids cropping but leaves empty space on the sides. Neither gives a correctly-cropped photo, because CSS can't invent pixels a server-side crop didn't keep. The real fix: request a *different* crop ratio directly from Sanity (`900x1200`, same technique the page already used for its separate mobile vs. desktop crops) — Sanity crops server-side respecting the photo's hotspot, keeping the face framed, which a blind CSS center-crop can't guarantee.
+
+Also fixed a real interaction bug: the Instagram link under the main photo was completely unclickable on mobile and tablet. `pointer-events-none` on the gradient-overlay wrapper (there to let taps pass through to the photo) was cascading down and disabling its own child link too — fixed by re-enabling `pointer-events-auto` on just the `<a>`.
+
+Settled on keeping tablet's fan/measurements as their *own* dedicated `md:` values (percentage offsets, a wider `max-w` for measurements) rather than making tablet reuse desktop's `flex-1`-based fan structure — reusing desktop was floated and tested, but its `thumbBase` clamp and desktop's absolute photo sizing didn't translate cleanly down to tablet widths without their own tuning anyway, so the dedicated-tablet-values approach (already proven for Contact and Footer) won out again.
+
+### 4. GSAP installed — and a from-scratch concept walkthrough
+
+Installed `gsap` and `@gsap/react` (the official `useGSAP` hook — auto-cleans up tweens on unmount, instead of hand-rolling cleanup in `useEffect`). Taught from first principles since this is the project's first GSAP code:
+- `gsap.timeline()` chains tweens that play in sequence by default; the position parameter (`"+=0.3"` relative, `"-=0.2"` overlap, a plain number for absolute time) controls exactly when a given tween starts if the default isn't right.
+- Animating a plain JS object (`{p: 0}`) plus an `onUpdate` callback is more powerful than animating a CSS property's string value directly — the callback can compute several derived effects (a `clip-path` string *and* a text counter) from the same one number.
+- `clip-path: inset(top right bottom left)` — same clockwise order as margin/padding — defines a window; moving only the `top` value from 100% (fully clipped, nothing visible) toward 0% reveals content like a blind sliding up, bottom edge fixed.
+- `stagger` animates a group with a built-in delay between each member, instead of hand-writing one tween per element.
+- `RoughEase` (needs `gsap.registerPlugin(RoughEase)` from `gsap/EasePack`) generates genuine jitter within a general shape — the right tool for "feels like it's loading," which smoothly-decelerating `power`/`expo` eases never will, no matter how many pauses are layered in by hand.
+
+### 5. The Welcome Page: built, debugged, and ultimately abandoned
+
+Built a full loading sequence: a black screen, the Vvook wordmark (split into its own standalone `LogoMark` component — no "Management" subtitle, kept because Figma provided it as separate per-letter `<path>`s, useful for a future staggered reveal) filling with yellow via the `clip-path` technique above, a segmented timeline for a non-robotic "bursty" fill, then a fill-and-drain exit before sliding the whole loader off-screen.
+
+Hit a real, documented iOS Safari bug partway through: Safari doesn't only read the `<meta name="theme-color">` tag for its own chrome color — it also samples the actual rendered background of `position: fixed` elements that touch the top/bottom of the viewport, and that sampled color can override the meta tag outright. Since the Welcome Page is exactly such an element, making its own background fully yellow (to test the "we zoom into the logo and it becomes the yellow home page" climax) made Safari's status bar turn yellow and **stay yellow** on every other page afterward, no matter what the correct per-page `theme-color` said. Confirmed precisely by testing: reverting just that one background to black immediately fixed it, with the explicit `theme-color` default in `layout.tsx` otherwise unchanged.
+
+A real, important nuance surfaced afterward: the `viewport.themeColor` export is resolved once per actual route *navigation* — it does not re-apply just because a client component's internal state changes on the same route (like the loader's animation finishing). So even with the correct static default in place the whole time, it never got a chance to "reassert itself" against Safari's live sampling during the one moment the screen was deliberately flashing a different color. Two real fixes exist for this (not applied, worth remembering): thin 1px fixed black strips at the very top/bottom edges for Safari to sample instead of the real content, or imperatively updating the theme-color meta tag's `content` attribute via JS at that exact moment (cheap — a single attribute write, not a page reload, unlike forcing `window.location.assign()` which *does* cost a full reload and was correctly ruled out). Decided not to spend more of this session engineering around it — **the Welcome Page is removed entirely** (`WelcomePage.tsx` deleted from use in `layout.tsx`; the file itself is still sitting on disk, untracked, and should be deleted outright next session).
+
+### 6. Revised plan for the entrance animation
+
+No separate loading screen. Instead, the home page animates itself directly on first load: logo appears, then the nav menu, then the photos — each staggered internally rather than popping in as one block. Should run **once per browser session** (`sessionStorage`, not `localStorage` — clears when the tab closes, unlike a flag that persists forever), checked independently by both `page.tsx` (logo + photos) and `Header.tsx` (menu text), since they're separate components that both mount on the same initial load and don't need to coordinate directly.
+
+For "columns 1 and 3 together, column 2 a beat behind" (not a flat left-to-right cascade), the plan is a `stagger` per column combined with absolute timeline positions — `.to(".col-1 .photo, .col-3 .photo", {...}, 0).to(".col-2 .photo", {...}, 0.2)` — not yet built; needs each column `<div>` in `page.tsx` to get an identifying class first.
+
+### 7. Commits this session
+
+Six commits, split by work unit:
+- `chore: install GSAP and @gsap/react for upcoming animation work` (`0283fda`)
+- `feat(contact): build standalone Contact page, remove site-wide Footer` (`701c8ec`)
+- `feat(header): add active-page dot indicators and a working Close button` (`bda9a16`)
+- `fix(model-page): tablet-specific photo crop, broken Instagram link, fan spacing` (`6a518b3`)
+- `fix(design-system): explicit black html/body background, retune gutter clamp` (`dfd9020`)
+- `feat(logo): add LogoMark, the Vvook wordmark without the tagline` (`b4be866`)
+
+### Pending — Next Session
+
+- [ ] Delete `src/components/WelcomePage.tsx` from disk — unused, never committed, just cleanup.
+- [ ] Build the home page's own entrance animation (logo → menu → photos, staggered by column, once per `sessionStorage`) — scoped and ready to start, not yet built.
+- [ ] If the Welcome Page ever comes back: the real fix is the thin-edge-strip trick or a JS-driven theme-color update timed to a GSAP callback — both identified, neither applied.
+- [ ] `mix-blend-mode` on the header is confirmed blocked on the ScrollSmoother/JS-simulated-scroll rewrite — don't attempt it again as a standalone CSS task.
+- [ ] All earlier-session carried-forward items (font-loader `--font-mono` variable rename, Header nav text scale, Logo aspect-ratio discrepancy, `font-display` dangling reference in `style-guide/page.tsx`) still open, untouched this session.
+
+---
+
+## Session 16 — 2026-11-25
+
+### Goal
+
+Finish the header's adaptive-color system left blocked at the end of Session 15, take a first run at a shared-element Home → Model transition, and build an interactive (wheel-navigable) gallery for the model detail page.
+
+---
+
+### 1. Header: mix-blend-mode finally works — the fix was architectural, not a CSS value
+
+Session 15 concluded `mix-blend-mode` was blocked pending a full ScrollSmoother rewrite. This session found the real constraint and fixed it directly, without touching scroll architecture at all.
+
+Confirmed via external references (not guessed): `mix-blend-mode` set on a *descendant* of a `position: fixed` element can't blend against real page content — the element that has `position: fixed` has its own stacking context, and that isolation can't be escaped from below. The fix is to put the blend on the fixed element itself.
+
+Rebuilt the header around that constraint: one `<header>` carries `mix-blend-difference` on its text (disabled specifically on Home — its background is flat yellow, and neither candidate source color blends cleanly against yellow: a white source gives black on real-neutral backgrounds but blue on yellow; a yellow source gives black on yellow but blue on near-white. Confirmed with the actual RGB subtraction, not assumed). The logo has to stay a literal, never-blending brand color, so it couldn't live inside the same blended element — it now lives in its own sibling `fixed` `<div>`.
+
+A second, subtler bug surfaced from this same change: the model detail page's header used to rely on *not* being `fixed` — a plain element in normal document flow, letting the page's own small `pt-8` padding work for free, no JS needed. When "always fixed" was applied universally to fix an unrelated two-layer stacking bug, it silently broke that free spacing (the header stopped pushing content down, since fixed elements are removed from flow). Root-caused and reverted properly: the model page gets its own single, simple, non-fixed header branch — it never needed adaptive color in the first place, since it has no mixed backgrounds to adapt to.
+
+### 2. Two bigger architectural experiments, both built and both reverted same day
+
+- **GSAP ScrollSmoother** (fake-scroll wrapper, `#smooth-wrapper`/`#smooth-content`) — built on the theory that header and content needed to share one real (non-`fixed`) stacking context for the blend to work. Turned out unnecessary once the real fix (§1) was found; removed.
+- **Next.js intercepting + parallel routes** (`app/@modal/(.)[slug]`) — built so Home's grid could stay mounted while a model's page opens on top of it, the prerequisite for a true shared-element transition. Broke client-side navigation site-wide: clicking any header link silently failed or 404'd, while a hard refresh on the same URL always worked — a known signature of a parallel-route slot mismatch. Reverted immediately rather than debug forward on a broken foundation.
+
+Both are documented here specifically because neither was a dead end conceptually — they're the right tools for later, bigger features (a true Home↔Model shared-element transition still needs intercepting routes). The lesson that mattered more: this ran for a long stretch with zero commits as a safety net. Today's commits exist specifically so that doesn't happen again.
+
+### 3. Home grid: click-to-pile Flip animation — built, deliberately not wired in yet
+
+`ModelGrid.tsx` is a client-component rebuild of the home grid. Clicking a card: GSAP `Flip` animates every *other* currently-visible card (filtered by `offsetParent !== null`, the same trick that fixed the `CardReveal` delay bug last session) flying behind the clicked one, staggered nearest-first, while the screen fades to black.
+
+It stops there on purpose. `page.tsx` still renders its own original inline grid with plain `<Link>` navigation — confirmed via grep that `ModelGrid` isn't imported anywhere yet. Wiring it in now, before the navigation half exists, would mean every click animates to a dead end (fade to black, then nothing). That's the clearly-scoped next step, not a forgotten connection.
+
+### 4. Model detail page: an interactive coverflow gallery, after three wrong turns
+
+Replaced the static desktop fan with `GalleryCoverFlow.tsx` — same visual design the client already approved (thumbnail size, rotation, overlap, brightness), now navigable by mouse wheel. Getting there took three attempts:
+
+1. **A single continuous "distance from center" formula**, inventing new spacing/rotation constants from scratch. Looked nothing like the original — the lesson, stated directly by the client: never re-derive values a design already has tuned; measure or reuse them.
+2. **Flip animating photos between left/main/right JSX blocks.** Looked catastrophically broken (photos "flying across the whole screen"). Root cause: moving an element with the same React `key` into a structurally different part of the render tree doesn't preserve its DOM node — React destroys and recreates it, so Flip ends up animating from garbage captured-state coordinates, because the element it captured no longer exists.
+3. **The version that held**: every photo gets exactly one stable `<div>`, rendered once, in the same spot in the tree for its entire lifetime (keyed by its Sanity `_key`). Only its `transform`/size animate via plain `gsap.to()` when the centered index changes — no reparenting, no Flip needed at all for this case. Real geometry (the resolved pixel values of the two `clamp()` expressions that drive thumbnail width and overlap) is read directly from the browser via a throwaway measuring `<div>`, never hand-calculated.
+
+The perspective/fisheye lesson from §1 showed up here too: `transformPerspective` has to be large and shared on the container (not small and per-element) once elements are sized beyond what a tight local perspective was tuned for — a 100px perspective that looks right on a 150px-wide thumbnail looks like an extreme fisheye on anything bigger.
+
+Wheel navigation ignores events whose `clientY` is within the top ~140px of the screen — tracked down a real interaction bug where scrolling near the header was changing photos instead of doing nothing: Header's `pointer-events: none` (set for an unrelated reason, so clicks reach the grid underneath it on Home) was *also* letting wheel events pass straight through to whatever sits behind it, which on the model page is the gallery.
+
+`GalleryFanReveal.tsx` ports the original "thumbnails emerge from behind the main photo" entrance animation to the new coverflow's element structure.
+
+### 5. Housekeeping flagged, not actioned
+
+A few untracked files sat in the working tree with no clear connection to this session's work — left alone rather than guessed at:
+- `src/components/SmoothScroll.tsx` — confirmed unused (`grep` found no import anywhere but the file itself) — dead code from the reverted ScrollSmoother experiment (§2).
+- `Makefile` — empty, no content.
+- `about us.docx` — a Word document, not code; unclear why it's in the repo root.
+- `public/instagram-logo-facebook-2-svgrepo-com.svg` — unused; `InstagramIcon.tsx` is a self-contained inline SVG and never references a file asset.
+
+### Commits this session
+
+- `feat(home): reveal model cards with a rise-and-fade as they scroll into view` (`54487c8`)
+- `feat(home): add grid-to-pile Flip animation on model click (not wired in yet)` (`946d9c2`)
+- `feat(header): adaptive color via mix-blend-mode, simple static header on model pages` (`8071e84`)
+- `feat(model-page): interactive coverflow gallery with wheel navigation` (`5472133`)
+
+### Pending — Next Session
+
+- [ ] Wire `ModelGrid.tsx` into `page.tsx` — only once the navigation half (below) exists, or clicking a model goes nowhere.
+- [ ] Part 2 of the Home → Model transition: connect `ModelGrid`'s pile animation to real navigation (intercepting routes, rebuilt more incrementally this time with a commit as soon as it's confirmed working) and trigger `GalleryFanReveal`'s entrance at the right moment in the handoff.
+- [ ] Add drag/swipe to `GalleryCoverFlow` — today only shipped wheel navigation. Agreed direction: real-time finger-follow while dragging, a decisive snap (with a slight `back.out` settle) to the nearest photo on release.
+- [ ] Delete `src/components/SmoothScroll.tsx` once confirmed nothing else needs it.
+- [ ] Figure out what `Makefile` and `about us.docx` are for before committing or deleting them.
+- [ ] All earlier carried-forward items (font-loader `--font-mono` variable rename, Header nav text scale, Logo aspect-ratio discrepancy, `font-display` dangling reference in `style-guide/page.tsx`) still open, untouched this session.
+
+## Session 17 — 2026-11-30
+
+### Goal
+
+Give mobile and tablet the same interactive gallery desktop already had (swipe instead of wheel), reusing as much of `GalleryCoverFlow`'s proven animation engine as possible instead of inventing something new — plus whatever cross-cutting bugs surfaced on the way to getting there on real devices.
+
+---
+
+### 1. Desktop polish pass, before touching mobile at all
+
+A few loose ends from `GalleryCoverFlow` (built last session) got closed first:
+
+- The bottom gradient band that makes the name readable had a `bottom: "-6%"` hack on it. Root cause: that offset was a guess, not tied to the photo's actual measured height — it pushed the whole band outside the stage container, uncovering the top of the fade on one side and bleeding into the content below on the other. Fixed by measuring, not guessing.
+- `transformPerspective: 100` was tuned for the *original* static markup's fixed thumbnail size. Once thumbnails became responsive (`clamp()`-driven width), the same 100px perspective looked dramatically more extreme at larger viewports — perspective distortion scales with how big the perspective value is *relative to* the object, not in isolation. Tuned empirically to `120`, much closer to the original than a "textbook" 4-6× width ratio would have suggested, because this is a deliberately stylized fan, not a subtle card tilt.
+- The grid's main photo (`gallery[0]`, aliased as `mainPhoto` in the Sanity GROQ query) needs to land in the *center* of the coverflow, flanked symmetrically — not always at array index 0. Fixed by reconstructing the array passed to the gallery (`orderedGallery = [...leftPhotos.reversed(), gallery[0], ...rightPhotos]`, reusing the exact same split the old static mobile fan already did) plus a new `initialIndex` prop so the component's `current` state starts there instead of hardcoded `0`.
+- `GalleryCoverFlow`'s resize handler called `applyFor(current, false)` — but `current` was read from a closure captured once at mount, inside a `useLayoutEffect` with `[total]` as its only dependency. Navigating the gallery never re-ran that effect, so on every resize it silently snapped back to the *original* photo. Classic stale-closure bug; fixed by mirroring `current` into a `currentRef` that's updated right alongside `setCurrent`, and reading `currentRef.current` inside the resize handler instead. This exact pattern (state for render, a ref for anything that lives outside React's render cycle) came up again twice later this session.
+
+### 2. Building `MobileGalleryFan`: same engine, different geometry — decided through brainstorming first
+
+Before writing any code, we explicitly compared two ways to animate the mobile/tablet fan on swipe: (A) a sibling engine to `GalleryCoverFlow` — same `current` + `move()` + two-layer GSAP state machine (outer = position/size/brightness, inner = rotation/perspective), just with mobile's own resting values; or (B) GSAP's `Flip` plugin animating the existing flex/negative-margin layout directly. Went with A — `Flip` is excellent for position/size changes, but this also rotates in 3D (`rotateY` + perspective), which fits the hand-tuned tween engine better than Flip's generic before/after capture.
+
+The hard constraint driving the whole build: the client-approved mobile layout (full-width hero photo on top, a *separate* decorative fan strip below, anchored to the screen edges) had to stay pixel-identical at rest. Only the *interaction* (swipe instead of static) was new. That meant porting real numbers out of the old commented-out static markup rather than inventing new ones: thumbnail widths (`[56, 44, 36, 28, 22, 16]`), `perspective(40px)` (vs. desktop's 120 — a much closer camera, matching the original mobile design's more dramatic fold), and the brightness falloff formula.
+
+### 3. A chain of genuine bugs, each with a real root cause — not guesses
+
+This build surfaced more "aha, that's why" bugs than usual, worth recording because each is a reusable lesson:
+
+- **Vertical centering bug.** Copied `xPercent: -50, yPercent: -50` directly from desktop, where it's correct (that stage is vertically centered). Mobile's main photo is pinned to the *top*, not centered — `yPercent: -50` was telling GSAP "your center goes at `y:0`," silently hiding half the photo above the visible stage and leaving a large dead gap before the fan. Fix: drop `yPercent` entirely so `y` means "top edge," matching a top-anchored layout.
+- **Explicit z-index always beats `z-index: auto`.** The bottom gradient (`z-25`, explicit) was painting over the name/Instagram row even though that row came *later* in the DOM — because the row had no z-index at all. A sibling with an explicit z-index wins over an auto one regardless of source order. Fixed by giving the name row `z-30`.
+- **Preloading the wrong resource, twice.** First attempt prefetched the raw Sanity CDN URL directly — but the real `<Image>` requests go through Next's own optimizer (`/_next/image?url=...&w=...`), a completely different URL/cache-key. The prefetch warmed a cache entry nobody would ever ask for. Second attempt fixed that by using a real (hidden) `<Image>` for the preload — but gave it `width={1} height={1}` with no `sizes`, so *that* requested a ~16px-wide optimizer variant, again not the ~750px one the visible photo actually needs. Only matching `sizes="100vw"` on both the real and the preloaded `<Image>` made the cache keys line up.
+- **A `useRef`'s initial value locks its TypeScript shape.** Added a `centerGap` field to the object assigned inside `computeGeometry()`, forgot to add it to the `useRef({...})` call that establishes the ref's type — TypeScript (correctly) rejected the later assignment. Small mechanical mistake, but it's exactly the kind of thing that's easy to miss when a ref's shape grows incrementally.
+
+### 4. `CardReveal.tsx`: a pre-existing, unrelated bug the session happened to surface
+
+Testing on mobile by resizing a desktop browser window (not reloading) revealed the Home grid's cards permanently stuck invisible below a certain width. Confirmed via `git log`/`git diff` that this had nothing to do with today's gallery work — `CardReveal.tsx` hadn't been touched since the session that created it. Root cause: it captured `.card-reveal` elements once at mount (filtered by `offsetParent !== null` to ignore the duplicate column-blocks rendered for other breakpoints) and built one `ScrollTrigger.batch` from that snapshot — resizing across a breakpoint never re-ran it, so the *now-visible* breakpoint's cards were never in the batch and stayed at their initial `opacity-0`. Fixed with `gsap.matchMedia()`, which re-runs its callback (and auto-reverts the previous one's ScrollTriggers) on every breakpoint crossing — the GSAP-native tool for exactly this situation.
+
+### 5. The phone "doesn't load at all" bug was a dev-server security feature, not our code
+
+Testing on a real phone over the LAN (`http://192.168.x.x:3000`) silently failed to run any client-side JavaScript — Next.js's dev server blocks cross-origin requests to `_next/static`/`_next/hmr` from origins not listed in `allowedDevOrigins`, and the phone's IP had changed since that list was last updated in `next.config.ts`. Since no JS ran, nothing client-side initialized — not just the gallery, the *entire* app's interactivity. A one-line fix (add the current IP), but worth noting how completely it masked itself as "the new feature is broken" when it was infrastructure, unrelated to any of today's code.
+
+### 6. Tablet layout, and the same bug class repeating itself
+
+Once vertical (mobile/tablet) swipe worked, a tablet-specific size (bigger main photo, wider/bigger fan) was layered on top of the same `isTablet` boolean already used for the main photo. The same "forgot to update every call site" bug from §3 showed up again twice: the main photo's hi-res crop had two separate places requesting it (the visible `<Image>` and its preload) and only one got switched to the new `mainPhotoUrl(photo, isTablet)` helper, so the container's size changed but the actual photo kept showing mobile's crop and shape — fixed by making sure *every* reference to the hi-res crop went through the one helper function.
+
+Also decided, after a user-raised code-review question ("why are we repeating this code twice?"), to extract the swipe-to-navigate logic (previously duplicated verbatim once desktop gained touch support too) into a shared hook: `src/hooks/useSwipeNavigation.ts` — the project's first custom hook. Both `GalleryCoverFlow` and `MobileGalleryFan` now call it instead of each keeping their own copy.
+
+The swipe distance threshold needed two rounds of tuning: a flat `40px` (tuned for phones) felt far too sensitive on tablet, but scaling it proportionally to screen width overshot badly in both directions (`0.08×` barely changed anything, `0.15×` demanded a ~150-200px drag, "almost doesn't work"). Settled on explicit flat numbers per caller instead of a formula — `40` for mobile, `70` for tablet/desktop — easier to reason about and tune by eye than a multiplier that moves non-linearly with screen size.
+
+### Still open, not resolved this session
+
+- The tablet main photo's `sizes="100vw"` is now inaccurate (the photo is height-capped and centered, not full-width, on tablet) — tried `"(min-width: 768px) 70vw, 100vw"`, but it loaded worse on a real device; reverted to `"100vw"` after a cache reset fixed the regression. Worth revisiting with a clearer before/after comparison rather than guessing again.
+- Tablet's thumbnail `sizes` is still the mobile value (`"60px"`) even though `TABLET_THUMB_WIDTHS` renders them up to 78px wide — under-resourced, not over, so it reads as softness rather than slowness. Not yet addressed.
+- `src/components/GalleryFanReveal.tsx` is now dead code the same way `SmoothScroll.tsx` was flagged last session — still imported in `page.tsx` but never rendered (`MobileGalleryFan` has its own built-in entrance reveal now). Confirmed via `rg`, not assumed.
+
+### Housekeeping flagged, not actioned
+
+Same untracked files noted last session, still untouched: `src/components/SmoothScroll.tsx` (confirmed unused), `Makefile`, `about us.docx`, `public/instagram-logo-facebook-2-svgrepo-com.svg`.
+
+### Commits this session
+
+- `feat(model-page): swipeable mobile/tablet gallery fan + shared touch navigation` (`a7662f2`)
+
+### Pending — Next Session
+
+- [ ] About Page — the next piece of work, per plan.
+- [ ] Decide and fix the tablet main-photo `sizes` mismatch properly (see "Still open" above).
+- [ ] Bump the tablet thumbnail `sizes` to match `TABLET_THUMB_WIDTHS`.
+- [ ] Remove the dead `GalleryFanReveal` import from `page.tsx` (and the file itself, if nothing else ever needs it).
+- [ ] Decide whether to also add the small lateral (not just vertical) drift to the mobile fan transition — discussed as a deliberate "phase 2," not started.
+- [ ] All earlier carried-forward housekeeping items (`SmoothScroll.tsx`, `Makefile`, `about us.docx`) still open.
+
+## Session 18 — 2026-12-01
+
+### Goal
+
+Build the About page's scroll-driven hero reveal (headline letters, the negative-blend photo, a parallax paragraph) and the trio-photo section's credits-roll text cycling — desktop only this session, mobile deliberately deferred to next time.
+
+---
+
+### 1. Hero reveal: `SplitText` + `ScrollTrigger` scrub, and the header really is reusable
+
+The brief: "MODEL"/"AGENCY"/"BERLIN"/"BASED" reveal letter by letter as the user scrolls, with "MODEL AGENCY" reading in a negative blend against the Moses photo — the exact `mix-blend-difference` technique already proven on the site header, just needed on static content instead of a fixed one. Confirmed `SplitText` ships free as of GSAP 3.12+ (installed version is 3.15.1) before relying on it.
+
+Two real, instructive bugs surfaced here, both root-caused rather than patched blind:
+
+- **For a hero at the very top of the page, "entra en pantalla" triggers don't apply.** `start: "top 90%"` assumes the element is scrolling in *from below* — for something already at scroll position 0, that condition is already satisfied (or already passed) before the user does anything, so the reveal either plays instantly or never visibly plays at all. Fixed by anchoring to `document.body` with `start: "top top"` and a `+=` pixel range — i.e. tying the trigger to absolute scroll position, not the element's own entry into view.
+- **Reusing `GalleryCoverFlow`'s `xPercent/yPercent: -50` convention broke a top-anchored layout.** That convention only makes sense when the whole stage is vertically centered (true for the gallery). The hero's main photo is pinned to the top, so `yPercent: -50` quietly hid half of it above the fold. Removed `yPercent`; kept `xPercent: -50` since horizontal centering still applies.
+
+### 2. Responsive animation math: scroll distance and layout distance are different units, and don't conflate them
+
+Built a `px(value)` helper to scale all the hero's magic-number offsets (`x`, `y`) between a 1352px reference (where everything was tuned by eye) and a 1024–1920px clamp range, matching the same floor/ceiling used for the breakpoint split. First version also wrapped the `ScrollTrigger` `start`/`end` pixel ranges in the same `px()` — wrong: **how much a user has to scroll is not a spatial layout quantity, it doesn't grow because the window got wider.** Scaling it made wider screens need proportionally more scroll to see the same animation, which read as "the whole sequence falls behind" the wider the screen got — worse the later an element sat in the chain, since the lag compounds. Fixed by scaling only `x`/`y` (genuine spatial distances) and leaving scroll ranges as flat, unscaled pixel budgets.
+
+A second, smaller residual lag turned out to be a *third* category entirely: `hero-title`'s `md:text-[16.4vw]` is raw, uncapped `vw` — no `clamp()` — so the hero's actual rendered height keeps growing past our animation's 1920px ceiling, and elements positioned further down the page (the paragraph, `<h2>`) drift further from where the fixed-scroll-budget animation expects them to be, the later they sit. Proposed capping the font-size with `clamp()` (the project's own documented rule) — explicitly rejected: the request was to fix it purely in the animation's own math, not touch shared styling, given how blast-radius-sensitive a global typography change felt mid-session. Compensated instead with a continuous (no `if`/`else`) boost: `scale = w/REFERENCE + Math.max(0, w - REFERENCE)/REFERENCE * BOOST_EXTRA` — the `Math.max(0, …)` term is zero at and below the reference width, so nothing changes there, and grows smoothly above it. Not a universal fix, but the one approved for this component.
+
+### 3. Trio section: pin + credits-roll, and the Figma numbers kept correcting each other
+
+Built as its own component (`AboutTrioReveal.tsx`), separate from the hero's, following the one-component-per-visual-unit convention already set by `CardReveal`/`GalleryFanReveal`/`AboutHeroReveal`. The photo and white panel each get their own independent trigger (photo: `once: true` on viewport entry; panel: `scrub` on scroll) specifically so they don't read as one fused block. Once the panel settles, `ScrollTrigger`'s `pin: true` locks it in place while two headline+paragraph pairs cycle through the same spot like film credits — one pair's group slides up and out while the next slides up and in, both driven by one shared scrub range.
+
+Getting the pairs' internal spacing right took three real corrections, each caught by checking evidence instead of re-guessing:
+1. `overflow-hidden` was applied to the *whole* white panel (tall, matches the photo's height) instead of a tight window sized to the text itself — nothing was actually overflowing that big a box, so nothing got clipped, and all four paragraphs stayed visible at once.
+2. Windows were organized by *role* (one for all titles, one for all bodies) instead of by *pair* — the user's correction: a title and its paragraph travel together as one unit, not independently.
+3. The spacing between title and paragraph was computed from an old, wrong set of coordinates. Went to the actual Figma file (`get_metadata`/`get_screenshot` on node `958:1211`) rather than continue recalculating from memory — the real gap (94px / 60px between the two pairs) turned out to be measured *bottom-of-title to top-of-paragraph*, not top-to-top; the number actually needed for positioning is 190px (title-top to paragraph-top) for both pairs, confirmed identical across both independently measured pairs. The horizontal offsets the user then read off Figma's inspector (137px, 371px) matched the already-coded values exactly, confirming those were right all along — only the vertical offset had the error.
+
+### 4. Course-correction: the rack-focus idea, scoped back down
+
+Explored a much richer idea — letters/lines shooting in from alternating screen edges, then continuously blurring/sharpening based on distance from the viewport's center, like a camera rack-focus — using `SplitText` lines plus a per-line `onUpdate` loop. Went through two full rounds of "play it back to me" before any code, per the user's explicit request, and it was *right* to hold off: the user pulled back from it himself mid-conversation ("a veces me pongo demasiado creativo") once he saw the proportions bug at 1920px, re-scoping to something much simpler — keep the current credits-roll mechanism, replace only the hard `overflow-hidden` cutoff with a uniform height-threshold blur/fade-to-white ("como pasando detrás de una nube"). That simpler version is designed but not yet built — next session's starting point, along with the still-unresolved 1920px proportion/speed mismatch in the trio section specifically (separate from the hero's, not yet root-caused).
+
+### Still open, not resolved this session
+
+- Trio section's proportions (and apparent differing speeds between elements) are still off at 1920px — screenshots taken, not yet root-caused the way the hero's version was in §2.
+- The simplified "fade behind a cloud" replacement for the trio's credits-roll windows — designed in conversation, not implemented.
+- Mobile version of both the hero reveal and the trio section — not started at all this session, deliberately deferred.
+
+### Housekeeping
+
+- Added `.superpowers/` (the brainstorming visual-companion server's scratch directory, used this session to prototype the hero's scroll choreography before writing real code) to `.gitignore`.
+- Same longstanding untracked files, still untouched: `SmoothScroll.tsx` (confirmed unused), `Makefile`, `about us.docx`, unused Instagram SVG in `public/`.
+
+### Commits this session
+
+- `feat(about): scroll-driven hero reveal + trio credits-roll section` (`4e0900b`)
+
+### Pending — Next Session
+
+- [ ] Finish About desktop: fix the trio section's 1920px proportions, then build the simplified height-threshold fade replacing the credits-roll windows.
+- [ ] About page mobile version — hero reveal and trio section both, from scratch.
+- [ ] All earlier carried-forward items (`sizes` mismatches on the model gallery, dead `GalleryFanReveal` import, mobile fan lateral-drift "phase 2", `SmoothScroll.tsx`/`Makefile`/`about us.docx`) still open.
