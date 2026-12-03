@@ -14,7 +14,7 @@ const playfairDisplay = Playfair_Display({
 const anonymousPro = Anonymous_Pro({
 	weight: ["400", "700"],
 	subsets: ["latin"],
-	variable: "--font-mono",
+	variable: "--font-anonymous-pro",
 })
 
 

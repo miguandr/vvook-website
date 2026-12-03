@@ -32,7 +32,7 @@ export default function Contact() {
 				<div className="flex flex-col gap-2 items-center">
 					<p className="text-white">Legals</p>
 					<div>
-						<Link href="/legal/impressum" className="font-menu text-step-1 text-vvook-grey">IMPRESUM</Link>
+						<Link href="/legal/impressum" className="font-menu text-step-1 text-vvook-grey">IMPRESSUM</Link>
 						<span className="text-vvook-grey"> · </span>
 						<Link href="/legal/privacy" className="font-menu text-step-1 text-vvook-grey">PRIVACY</Link>
 						<span className="text-vvook-grey"> · </span>
@@ -46,7 +46,7 @@ export default function Contact() {
 				<div className="flex items-end justify-between w-full text-step--1">
 					<p className="text-vvook-grey">© Vvook Management 2026</p>
 					<div className="flex items-baseline gap-1.5">
-						<p className="text-whiite">site by</p>
+						<p className="text-white">site by</p>
 						<a
 							href="https://www.linkedin.com/in/miguandr/"
 							target="_blank"

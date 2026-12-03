@@ -117,6 +117,10 @@ export default function GalleryCoverflow({
 	};
 
 	useLayoutEffect(() => {
+		// computeGeometry measures the DOM (clamp() values via getComputedStyle) before paint,
+		// then stores mainW in state for the JSX below — can't be computed during render.
+		// Will be revisited when 4.4 merges this with MobileGalleryFan's geometry calc.
+		// eslint-disable-next-line react-hooks/set-state-in-effect
 		computeGeometry();
 		applyFor(currentRef.current, false);
 		const onResize = () => { computeGeometry(); applyFor(currentRef.current, false); };

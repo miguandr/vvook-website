@@ -4,41 +4,7 @@ import Image from "next/image";
 import type { Viewport } from "next";
 import Link from "next/link";
 import CardReveal from "@/components/CardReveal";
-
-export const viewport: Viewport = {
-	themeColor: "#faff00",
-};
-
-function pickColumnCount(total: number, max: number): number {
-	for (let n = max; n >= 3; n--) {
-		if (total % n % 2 === 0) return n;
-	}
-	return 3;
-}
-
-function distribute<T>(items: T[], columnCount: number): T[][] {
-	const columns: T[][] = Array.from({ length: columnCount }, () => []);
-	const base = Math.floor(items.length / columnCount);
-	const remainder = items.length % columnCount;
-
-	// with 2 left in 4 columns, share in col 1 and 3
-	const tailOrder =
-		remainder === 2
-			? [0, 2]
-			: remainder === 1 && columnCount === 3
-				? [1]
-				: Array.from({ length: remainder }, (_, i) => i);
-
-	let index = 0;
-	for (let round = 0; round < base; round++) {
-		for (let col = 0; col < columnCount; col++) {
-			columns[col].push(items[index++]);
-		}
-	}
-	tailOrder.forEach((col) => columns[col].push(items[index++]));
-
-	return columns;
-}
+import { distribute, pickColumnCount } from "@/lib/distribute";
 
 type Talent = Awaited<ReturnType< typeof getHomepageTalents>>[number];
 
@@ -46,6 +12,9 @@ function hasPhoto(talent: Talent): talent is Talent & {mainPhoto: NonNullable<Ta
 	return talent.mainPhoto != null;
 }
 
+export const viewport: Viewport = {
+	themeColor: "#faff00",
+};
 
 export default async function Home() {
 	const talents = (await getHomepageTalents()).filter(hasPhoto);

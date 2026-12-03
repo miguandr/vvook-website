@@ -1,13 +1,8 @@
 import { getTalentBySlug } from "@/sanity/lib/getTalentBySlug";
 import { notFound } from "next/navigation";
-import InstagramIcon from "@/components/InstagramIcon";
-import { urlFor } from "@/sanity/lib/image";
-import Image from "next/image";
-import GalleryFanReveal from "@/components/GalleryFanReveal";
 import GalleryCoverflow from "@/components/GalleryCoverFlow";
 import ScrollToBottom from "@/components/ScrollToBottom";
 import MobileGalleryFan from "@/components/MobileGalleryFan";
-
 
 
 type Params = Promise<{ slug: string }>;
@@ -15,20 +10,14 @@ type Params = Promise<{ slug: string }>;
 export default async function Page({ params }: {params: Params}) {
 	const { slug } = await params;
 	const talent = await getTalentBySlug(slug);
-
-	if (!talent) {
-		notFound();
-	}
+	if (!talent) { notFound(); }
 
 	const extraLabel = talent.dress != null ? "Dress" : "Suit";
 	const extraValue = talent.dress ?? talent.suit;
-	const thumbWidths = ["w-14", "w-11", "w-9", "w-7", "w-5.5", "w-4"];
-	const thumbBase = "clamp(60px, 40px + 7.5vw, 162px)";
 	const extraPhotos = talent.gallery?.slice(1) ?? [];
 	const halfCount = Math.min(5, Math.ceil(extraPhotos.length / 2));
 	const rightPhotos = extraPhotos.slice(0, halfCount);
 	const leftPhotos = extraPhotos.slice(halfCount, halfCount * 2);
-	const currentPosition = leftPhotos.length + 1;
 	const orderedGallery = talent.gallery?.[0]
 		? [...[...leftPhotos].reverse(), talent.gallery[0], ...rightPhotos]
 		: talent.gallery ?? [];
