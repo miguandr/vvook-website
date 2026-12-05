@@ -15,6 +15,11 @@ export default function AboutFounderReveal({ src, className = "", meet = 10 }: {
 	const centerRef = useRef<HTMLDivElement>(null);
 
 	useGSAP(() => {
+		// Below 1024px the matchMedia branch below never runs, so these two overlay
+		// layers need a default collapsed state here — otherwise blackRef (a solid
+		// bg-vvook-black div) has no clip-path at all and just covers the photo.
+		gsap.set([blackRef.current, centerRef.current], { clipPath: "inset(50%)" });
+
 		const mm = gsap.matchMedia();
 
 		mm.add("(min-width: 1024px)", () => {
@@ -74,7 +79,7 @@ export default function AboutFounderReveal({ src, className = "", meet = 10 }: {
 		return () => mm.revert();
 	}, [src]);
 	return (
-		<div ref={rootRef} className={`relative aspect-682/850 overflow-hidden bg-vvook-black ${className}`}>
+		<div ref={rootRef} className={`relative aspect-582/850 lg:aspect-682/850 overflow-hidden bg-vvook-black ${className}`}>
 			<div ref={zoomRef} className="absolute inset-0 origin-center">
 				<Image src={src} alt="" fill sizes="40vw" className="object-cover object-bottom" />
 				<div ref={blackRef} className="absolute inset-0 bg-vvook-black" />

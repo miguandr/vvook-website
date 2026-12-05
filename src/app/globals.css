@@ -11,16 +11,16 @@ html, body { background-color: var(--color-vvook-black); }
 	--font-mono: var(--font-anonymous-pro), monospace;
 	--font-serif: var(--font-playfair), serif;
 
-	--text-step--2: clamp(0.5208rem, 0.5066rem + 0.0565vw, 0.56rem);
-	--text-step--1: clamp(0.625rem,  0.5978rem + 0.1081vw, 0.7rem);
-	--text-step-0:  clamp(0.75rem,   0.7047rem + 0.1802vw, 0.875rem);
-	--text-step-1:  clamp(0.9rem,    0.8298rem + 0.2793vw, 1.0938rem);
-	--text-step-2:  clamp(1.08rem,   0.976rem  + 0.414vw,  1.3672rem);
-	--text-step-3:  clamp(1.296rem,  1.1464rem + 0.5953vw, 1.709rem);
-	--text-step-4:  clamp(1.5552rem, 1.3448rem + 0.8375vw, 2.1362rem);
-	--text-step-5:  clamp(1.8662rem, 1.575rem  + 1.159vw,  2.6703rem);
-	--text-step-6:  clamp(2.2395rem, 1.8417rem + 1.5832vw, 3.3382rem);
+	/* Fluid type scale */
+	--text-step--1: clamp(0.6875rem, 0.6667rem + 0.0926vw, 0.75rem);  /* 11 → 12px */
+	--text-step-0:  clamp(0.875rem,  0.8333rem + 0.1852vw, 1rem);     /* 14 → 16px */
+	--text-step-1:  clamp(1.125rem,  1rem      + 0.5556vw, 1.5rem);   /* 18 → 24px */
+	--text-step-2:  clamp(1.5rem,    1.1667rem + 1.4815vw, 2.5rem);   /* 24 → 40px */
+	--text-step-3:  clamp(2.25rem,   1.3333rem + 4.0741vw, 5rem);     /* 36 → 80px */
+	--text-display: clamp(4rem,      -0.6667rem + 20.7407vw, 18rem); /* 64 → 288px */
 
+	--text-step-menu:       clamp(0.625rem, 0.5417rem + 0.3704vw, 0.875rem); /* 10 → 14px */
+	--text-step-boris-name: clamp(1.5rem,   1.3333rem + 0.7407vw, 2rem);     /* 24 → 32px */
 
 	--spacing-gutter: clamp(1.00rem, 0.21rem + 3.162vw, 4.00rem);
 	--spacing-hero-gap-mobile: 165px;
@@ -30,34 +30,21 @@ html, body { background-color: var(--color-vvook-black); }
 
 @utility font-menu {
 	font-family: var(--font-mono), monospace;
-	font-size: clamp(0.625rem, 0.534rem + 0.362vw, 0.875rem);
+	font-size: var(--text-step-menu);
 	text-transform: uppercase;
 }
 
 @utility font-body {
 	font-family: var(--font-mono), monospace;
-	font-size: 0.875rem;
+	font-size: var(--text-step-0);
 	text-transform: uppercase;
 	line-height: 0.95;
 }
 
-@utility font-body-desktop {
-	font-family: var(--font-mono), monospace;
-	font-size: 0.85rem;
-	text-transform: uppercase;
-	line-height: 0.95;
-}
 
 @utility font-title {
 	font-family: var(--font-serif), serif;
-	font-size: clamp(1.75rem, 1.478rem + 1.081vw, 2.776rem);
-	text-transform: uppercase;
-	line-height: 0.85;
-}
-
-@utility font-title-desktop {
-	font-family: var(--font-serif), serif;
-	font-size: clamp(1.75rem, 0.89rem + 1.339vw, 2.50rem);
+	font-size: var(--text-step-2);
 	text-transform: uppercase;
 	line-height: 0.85;
 }
