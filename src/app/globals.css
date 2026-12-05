@@ -71,5 +71,11 @@ html, body { background-color: var(--color-vvook-black); }
 	}
 }
 
+@utility contact-circle {
+	--r: 0px;
+	--soft: 22px;
+	mask-image: radial-gradient(circle at 50% 50%, #000 calc(var(--r) - var(--soft)), transparent var(--r));
+	-webkit-mask-image: radial-gradient(circle at 50% 50%, #000 calc(var(--r) - var(--soft)), transparent var(--r));
+}
 
 
