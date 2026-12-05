@@ -12,8 +12,8 @@ const MAX_WIDTH = 1920;
 const MAX_BLUR = 10;
 
 function blurForRatio(ratio: number) {
-	if (ratio < 0.25) return MAX_BLUR * (1 - ratio / 0.25);
-	if (ratio > 0.75) return MAX_BLUR * ((ratio - 0.75) / 0.25);
+	if (ratio < 0.25) return Math.min(MAX_BLUR, MAX_BLUR * (1 - ratio / 0.25));
+	if (ratio > 0.75) return Math.min(MAX_BLUR, MAX_BLUR * ((ratio - 0.75) / 0.25));
 	return 0;
 }
 
@@ -24,6 +24,26 @@ function applyFocusBlur() {
 		const ratio = (rect.top + rect.height / 2) / window.innerHeight;
 		gsap.set(el, { filter: `blur(${blurForRatio(ratio)}px)` });
 	});
+}
+
+// Same lerp technique as the desktop ticker below (current chases target each frame),
+// applied per element so the blur eases toward its target instead of snapping to it
+// on every scroll update.
+function createSmoothFocusBlur(lerpFactor = 0.12) {
+	const current = new Map<Element, number>();
+	return function tick() {
+		const lines = gsap.utils.toArray<HTMLElement>(".trio-pair p");
+		lines.forEach((el) => {
+			const rect = el.getBoundingClientRect();
+			const ratio = (rect.top + rect.height / 2) / window.innerHeight;
+			const target = blurForRatio(ratio);
+			const prev = current.get(el) ?? target;
+			let next = prev + (target - prev) * lerpFactor;
+			if (Math.abs(target - next) < 0.15) next = target; // snap once close enough — a pure lerp never fully reaches 0
+			current.set(el, next);
+			gsap.set(el, { filter: `blur(${next}px)` });
+		});
+	};
 }
 
 function revealPhoto(photoEls: HTMLElement[]) {
@@ -68,51 +88,46 @@ export default function AboutTrioReveal() {
 			(context) => {
 				const { isMobile } = context.conditions as { isMobile: boolean };
 
-				const photoEls = gsap.utils.toArray<HTMLElement>(".trio-rise").filter((el) => el.offsetParent !== null);
-				revealPhoto(photoEls);
-
 				const panelEls = gsap.utils.toArray<HTMLElement>(".trio-panel").filter((el) => el.offsetParent !== null);
 
 				if (isMobile) {
-					// Mobile/tablet: panel parallax + per-paragraph blur driven by normal page scroll (no cycling ticker)
-					if (panelEls.length > 0) {
-						gsap.fromTo(panelEls,
-							{ opacity: 0.5 },
+					// Mobile/tablet: panel and photo are static — no reveal, no parallax, no zoom.
+					// All the motion lives in the text: per-paragraph blur (focus) plus a subtle
+					// vertical drift per pair, driven by normal page scroll.
+					const pairEls = gsap.utils.toArray<HTMLElement>(".trio-pair").filter((el) => el.offsetParent !== null);
+					pairEls.forEach((el) => {
+						gsap.fromTo(el,
+							{ y: 20 }, // mobile números, ajustables a mano
 							{
-								opacity: 1,
+								y: -60,
+								ease: "none",
 								scrollTrigger: {
-									trigger: panelEls[0],
-									start: "top bottom",
-									end: "top top",
-									scrub: true },
-							}
-						);
-						gsap.fromTo(panelEls,
-							{ y: 30 }, // mobile números, ajustables a mano
-							{
-								y: -30,
-								ease: "power1.in",
-								scrollTrigger: {
-									trigger: panelEls[0],
+									trigger: el,
 									start: "top bottom",
 									end: "bottom top",
 									scrub: true },
 							}
 						);
-					}
-
-					const blurTrigger = ScrollTrigger.create({
-						trigger: document.body,
-						start: "top top",
-						end: "bottom bottom",
-						onUpdate: applyFocusBlur,
 					});
 
+					// Forces each blurred line onto its own stable compositing layer — a hypothesis for
+					// the vertical seam artifact on white backgrounds (Chromium sometimes clips the
+					// blur's feathered edge at the layer boundary instead of letting it fall off naturally).
+					// Needs visual confirmation on a real phone before we can call this fixed.
+					const lines = gsap.utils.toArray<HTMLElement>(".trio-pair p").filter((el) => el.offsetParent !== null);
+					gsap.set(lines, { willChange: "filter" });
+
+					const smoothBlurTick = createSmoothFocusBlur();
+					gsap.ticker.add(smoothBlurTick);
+
 					return () => {
-						blurTrigger.kill();
+						gsap.ticker.remove(smoothBlurTick);
 					};
 				} else {
-					// Desktop: unchanged — opacity/parallax on the panel, then the infinite cycling ticker
+					// Desktop: unchanged — photo reveal + zoom, opacity/parallax on the panel, then the infinite cycling ticker
+					const photoEls = gsap.utils.toArray<HTMLElement>(".trio-rise").filter((el) => el.offsetParent !== null);
+					revealPhoto(photoEls);
+
 					if (panelEls.length > 0) {
 						gsap.fromTo(panelEls,
 							{ opacity: 0.5 },
