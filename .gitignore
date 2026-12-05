@@ -49,6 +49,7 @@ next-env.d.ts
 /test-results/
 /blob-report/
 /playwright/.cache/
+/.playwright-mcp/
 
 # sanity
 sanity/dist/
