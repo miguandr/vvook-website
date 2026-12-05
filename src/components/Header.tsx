@@ -4,6 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import Logo from "./Logo";
 
+
 function NavLink({
 	href,
 	children,
@@ -38,10 +39,11 @@ export default function Header() {
 	const isContactPage = pathname === "/contact";
 	const isModelPage = !["/", "/about", "/contact"].includes(pathname) && !pathname.startsWith("/legal/");
 
-	const link = `font-menu whitespace-nowrap ${isHome ? "text-vvook-black" : "text-vvook-white"}`;
+	const link = `font-menu whitespace-nowrap active:animate-focus-pull ${isHome ? "text-vvook-black" : "text-vvook-white"}`;
 	const dotColor = isHome ? "bg-vvook-black" : "bg-vvook-white";
 	const logoColor = isHome ? "text-vvook-black" : "text-vvook-yellow";
 	const contactLabel = isContactPage ? "CLOSE" : "CONTACT";
+
 
 	if (isModelPage) {
 		return (
@@ -59,7 +61,7 @@ export default function Header() {
 						</a>
 					</div>
 					<div className="w-[27.61vw] justify-self-center">
-						<Link href="/"><Logo color={logoColor} /></Link>
+						<Link href="/" className="block active:animate-focus-pull"><Logo color={logoColor} /></Link>
 					</div>
 					<div className="flex gap-8 font-menu justify-self-end items-center">
 						<NavLink href="/about" className={link}>ABOUT</NavLink>
@@ -76,7 +78,7 @@ export default function Header() {
 						</NavLink>
 					</div>
 					<div className="col-span-4 flex justify-center">
-						<Link href="/" className="block md:w-[14.55vw]" aria-label="Vvook Management home">
+						<Link href="/" className="block md:w-[14.55vw] active:animate-focus-pull" aria-label="Vvook Management home">
 							<Logo color={logoColor} />
 						</Link>
 					</div>
@@ -94,7 +96,8 @@ export default function Header() {
 	return (
 		<>
 			{/* Text layer — blended on non-Home pages, logo excluded entirely */}
-			<header className={`fixed px-gutter top-0 inset-x-0 z-10 pointer-events-none ${isHome ? "" : "mix-blend-difference"}`}>
+			<header
+				className={`fixed px-gutter top-0 inset-x-0 z-10 pointer-events-none ${isHome ? "" : "mix-blend-difference"}`}>
 
 				{/* Mobile */}
 				<div className="md:hidden">
@@ -166,7 +169,7 @@ export default function Header() {
 			{/* Logo layer — separate fixed element, never blends */}
 			<div className="fixed inset-x-0 top-0 z-10 py-4 flex justify-center pointer-events-none">
 				<div className={`w-[27.61vw] md:w-[14.55vw] pointer-events-auto ${isContactPage ? "invisible" : ""}`}>
-					<Link href="/" aria-label="Vvook Management home">
+					<Link href="/" className="block active:animate-focus-pull" aria-label="Vvook Management home">
 						<Logo color={logoColor} />
 					</Link>
 				</div>
