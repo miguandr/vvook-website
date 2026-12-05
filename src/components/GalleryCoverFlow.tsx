@@ -47,6 +47,7 @@ export default function GalleryCoverflow({
 	const itemRefs = useRef<Record<number, HTMLDivElement>>({});   // OUTER layer: position, size, brightness
 	const innerRefs = useRef<Record<number, HTMLDivElement>>({});  // INNER layer: perspective + rotation
 	const geometry = useRef({ offsets: [] as number[], thumbBasePx: 0, mainW: 0, mainH: 0 });
+	const nameRef = useRef<HTMLHeadingElement>(null);
 	const total = photos.length;
 
 	const computeGeometry = () => {
@@ -142,6 +143,8 @@ export default function GalleryCoverflow({
 		const common = { rotationY: 0, scale: 0.1, opacity: 0, duration: 0.7, ease: "circ.in" };
 		gsap.from(left, { ...common, x: (i) => (left.length - i) * 10, stagger: { each: 0.08, from: "end" } });
 		gsap.from(right, { ...common, x: (i) => -(i + 1) * 10, stagger: 0.08 });
+
+		gsap.from(nameRef.current, { y: 12, opacity: 0, duration: 1, ease: "power3.out", delay: 1.4 });
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [total]);
 
@@ -205,7 +208,7 @@ export default function GalleryCoverflow({
 					style={{ width: mainW, height: "33%", transform: "translateX(-50%)" }}
 				>
 					<div className="absolute bottom-4 inset-x-0 flex items-center justify-center gap-2">
-						<h1 className="font-menu text-[clamp(18px,10.59px+0.490vw,21px)] text-white">{name}</h1>
+						<h1 ref={nameRef} className="font-menu text-[clamp(18px,10.59px+0.490vw,21px)] text-white">{name}</h1>
 						<p className="absolute top-full left-0 font-menu text-[12px] text-vvook-yellow">
 							{`${String(current + 1).padStart(2, "0")}/${String(total).padStart(2, "0")}`}
 						</p>

@@ -59,6 +59,9 @@ export default function MobileGalleryFan({
 	const outerRefs = useRef<Record<number, HTMLDivElement>>({});
 	const innerRefs = useRef<Record<number, HTMLDivElement>>({});
 	const geometry = useRef({ stageW: 0, mainW: 0, mainH: 0, fanY: 0 });
+	const nameRef = useRef<HTMLHeadingElement>(null);
+	const instaRef = useRef<HTMLAnchorElement>(null);
+	const counterRef = useRef<HTMLParagraphElement>(null);
 	const total = photos.length;
 	const [stageH, setStageH] = useState(0);
 	const [mainH, setMainH] = useState(0);
@@ -160,9 +163,14 @@ export default function MobileGalleryFan({
 		for (let a = MAX_SIDE; a >= 1; a--) { const el = innerRefs.current[idx - a]; if (el) left.push(el); }
 		for (let a = 1; a <= MAX_SIDE; a++) { const el = innerRefs.current[idx + a]; if (el) right.push(el); }
 
-		const common = { rotationY: 0, scale: 0.1, opacity: 0, duration: 0.7, ease: "circ.in" };
+		const common = { rotationY: 0, scale: 0.1, opacity: 0, duration: 0.7, ease: "circ.in", delay: 0.2 };
 		gsap.from(left, { ...common, x: (i) => (left.length - i) * 10, stagger: { each: 0.08, from: "end" } });
 		gsap.from(right, { ...common, x: (i) => -(i + 1) * 10, stagger: 0.08 });
+
+		const credits = [nameRef.current, instaRef.current].filter(Boolean) as HTMLElement[];
+		gsap.from(credits, { y: 12, opacity: 0, duration: 1, ease: "power3.out", delay: 0.6 });
+
+		gsap.from(counterRef.current, { opacity: 0, duration: 1.4, ease: "sine.out", delay: 1.4 });
 	}, [total]);
 
 
@@ -223,9 +231,10 @@ export default function MobileGalleryFan({
 				className="absolute inset-x-0 flex items-center justify-center gap-2 pointer-events-none z-30"
 				style={{ top: mainH - 36 }}
 			>
-				<h1 className="font-menu text-[20px] text-white uppercase">{name}</h1>
+				<h1 ref={nameRef} className="font-menu text-[20px] text-white uppercase">{name}</h1>
 				{instagram && (
 					<a
+						ref={instaRef}
 						href={instagram}
 						target="_blank"
 						rel="noopener noreferrer"
@@ -236,6 +245,7 @@ export default function MobileGalleryFan({
 			</div>
 
 			<p
+				ref={counterRef}
 				className="absolute left-1/2 -translate-x-1/2 -translate-y-1/2 font-menu text-[12px] text-vvook-yellow"
 				style={{
 					top: mainH

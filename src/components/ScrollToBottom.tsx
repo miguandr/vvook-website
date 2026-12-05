@@ -11,8 +11,8 @@ export default function ScrollToBottom() {
 		const id = setTimeout(() => {
 			gsap.to(window, {
 				scrollTo: { y: document.body.scrollHeight },
-				duration: 1.2,
-				ease: "power1.inOut",
+				duration: 0.8,
+				ease: "power1.in",
 			});
 		}, 300);
 		return () => clearTimeout(id);
