@@ -1429,3 +1429,68 @@ Explored a much richer idea — letters/lines shooting in from alternating scree
 - [ ] Finish About desktop: fix the trio section's 1920px proportions, then build the simplified height-threshold fade replacing the credits-roll windows.
 - [ ] About page mobile version — hero reveal and trio section both, from scratch.
 - [ ] All earlier carried-forward items (`sizes` mismatches on the model gallery, dead `GalleryFanReveal` import, mobile fan lateral-drift "phase 2", `SmoothScroll.tsx`/`Makefile`/`about us.docx`) still open.
+
+## Session 19 — 2026-12-05
+
+### Goal
+
+Finish the About page's remaining mobile/tablet animation work (Hero, Trio, Founder), then build the Contact page from nothing — a full animated entrance, not just static content — and give the model/talent profile page the same kind of entrance polish. Long session, two separate `/ship` rounds (`6a8ece1`/`33ba3ca` partway through, `66197b1`…`33f048c` at the end).
+
+---
+
+### 1. Fluid type scale adopted as the single source of truth
+
+**What**: replaced the inconsistent, partly-unused type scale in `globals.css` with one real Utopia-style set (`--text-step--1` through `--text-step-3`, plus `--text-display` for the hero and two one-off tokens for the menu and Boris's name). `font-menu`/`font-body`/`font-title` all point at these now.
+
+**Why now**: every animation built this session reads fluid `clamp()` values to compute distances/positions (see §2 below) — doing that against a type scale that didn't match `DESIGN-SYSTEM.md` would have meant debugging two sources of truth at once.
+
+### 2. Hero, Trio, and Founder: the real gap was "no mobile/tablet animation at all," not a bug
+
+**Context**: Session 18 shipped Hero and Trio for desktop only. This session's first half was building the mobile/tablet versions from scratch, plus Founder/Boris's reveal (previously a static photo everywhere).
+
+Recurring pattern worth naming: **`ScrollTrigger`'s `pin: true` reserves scroll space you can't touch with CSS.** The Founder section's tablet layout had a large, inexplicable dead gap below Boris's photo — not a margin, not a padding, but the GSAP-managed spacer a pin always creates for its own scroll duration, sized for desktop's longer travel. Fix: tablet skips the pin entirely rather than trying to shorten it, since a shorter pin still reserves *some* space proportioned for the wrong breakpoint.
+
+Knock-on bug from that: once the pin was gone, binding the reveal's `end` to a viewport-relative value like `"bottom 90%"` meant the animation's completion depended on having enough **trailing page space** below the section — a value tied to margin-bottom, which changed twice more later in the session. Each time the margin shrank, the reveal could get stuck mid-way (visible as a permanent black inset frame around the photo) because the user would hit the literal bottom of the page before scroll progress reached 1. Not fixed structurally this session (margin stayed just barely sufficient) — `end: "bottom bottom"` (reachable by definition, no margin dependency) is the earmarked follow-up if it recurs.
+
+Mobile's hero reveal needed a different fix: a `ScrollTrigger` anchored to `document.body` with `start: "+=150"` doesn't track the hero element's own position, it tracks absolute scroll distance from page load — fine on desktop where the hero never moves, wrong on mobile where earlier content shifts things around. Rebuilt as one autoplaying timeline (no scroll trigger at all) for the parts that should just play on load, keeping scroll-triggered reveals only for what's meant to react to scroll (BERLIN/BASED).
+
+Trio's mobile version surfaced a CSS stacking fact worth remembering: **an element with any `transform` is treated as positioned for z-index purposes, even with `position: static`.** A transformed text block was painting over an adjacent photo with `position: relative` until the photo got an explicit `z-10`.
+
+### 3. Contact page: built from zero, then deliberately descoped mid-brainstorm
+
+**The ask**: a full cross-page route transition — different behavior entering Contact from the yellow home page (iris closing in) vs. from any black page (iris growing out), converging on a shared yellow-circle-with-logo state. Brainstormed the architecture (a `TransitionProvider` client component wrapping `{children}` in the root layout, since `Header` and the page content are siblings with no way to talk to each other otherwise) — then the user split the work: build the Contact page's **own** entrance animation first, since it turned out to be self-contained and reusable whether you arrive by clicking a link or by a hard refresh; the cross-page iris transition stays a deferred follow-up, not started.
+
+**What shipped**: `ContactReveal.tsx` — the yellow circle grows from the center with a soft, feathered edge (`mask-image: radial-gradient`, not `border-radius`, so the edge fades instead of cutting hard) plus a flickering film-grain canvas overlay, while the logo inside racks into focus (`blur` + `scale`, the same vocabulary as the existing home-page hover micro-interaction). `ContactContent.tsx` then reveals the rest in two waves — labels together, details a beat later — timed by a fixed delay rather than any real cross-component signaling, matching how every other animation on this site already works.
+
+**A real rendering bug, root-caused rather than patched around**: pressing the circle (new: it now links home, with a blur-pull on `:active`) showed a faint yellow square ghost behind the circle. Cause: the grain canvas had no mask of its own — only the circle did — and `filter: blur()` on their shared ancestor forces the browser into an isolated compositing group, where `mix-blend-mode: overlay` on the canvas stops blending against the page's black background (invisible, as intended) and starts blending against the yellow circle sitting next to it in that same group, revealing the canvas's true square bounds. Fix: mask the canvas identically to the circle, so it's clipped to the same shape regardless of what filter effects are stacked above it.
+
+**Also fixed, not new work**: the tablet breakpoint was reusing desktop's 3-column grid instead of mobile's stacked layout (the file's breakpoint cut was at `md:`, should have been `lg:` — same convention the About page's Trio section already uses) — and a `min-h-dvh` vs `min-h-svh` question (Safari's dynamic toolbar can make `dvh` measure taller than what's actually visible on first paint, breaking a `margin-top: auto` bottom-pin) that the user tested and reverted back to `dvh`, so treat that specific gap as still open if it resurfaces on a real phone.
+
+### 4. Model page: entrance polish without new architecture
+
+Added staggered reveals for the talent's name, Instagram icon, and measurements — timed to clear the existing photo-fan/coverflow entrance (fixed delays again, no event bus). Desktop intentionally animates only the name (not Instagram, not the frame counter); mobile/tablet animates name + Instagram together. Measurements moved out of the async server `page.tsx` into their own small client component (`TalentMeasurements.tsx`) purely so they could carry their own `useGSAP` — animated with `stagger: { from: "edges" }`, a built-in GSAP keyword that starts from both outer ends of the array and converges on the center, instead of hand-computing index-based delays for the same effect.
+
+### 5. Trio desktop: a spacing "bug" that was actually unequal content
+
+Used the `impeccable` skill's own standard here: read the computed values before touching anything, rather than trust the source classes. Both `trio-pair` paragraphs already used the exact same `top` offset — the visual gap looked different between the two pairs because pair 2's headline copy ("...STRATEGIC AND...") wraps to 4 lines against pair 1's 3, and the paragraph's position was anchored to the *pair's* top edge, not the title's actual rendered bottom. Fixed by adding one line-height of `font-title` (`var(--text-step-2) * 0.85`, the same token and ratio the title itself uses) to pair 2's offset specifically — verified exact (sub-pixel) at 1100/1440/1920px, not just eyeballed at one size. **Not yet seen by the client on a real screen** — flagged as the first thing to check next session.
+
+### Commits this session
+
+- `feat: adopt fluid type scale, unify Boris section, add trio mobile animation hooks` (`6a8ece1`)
+- `feat(about): rebuild mobile hero reveal choreography` (`33ba3ca`)
+- `feat(about): add mobile/tablet founder photo reveal` (`66197b1`)
+- `fix(about): smooth mobile trio blur transition and remove seam artifact` (`f3ca051`)
+- `feat(contact): animated circle reveal with home link and content stagger` (`f666758`)
+- `feat(header): add press-blur feedback to nav links and logo` (`3865107`)
+- `feat(model-page): stagger name/instagram/measurements reveal, smooth scroll-in` (`18421fb`)
+- `chore: ignore playwright-mcp scratch output` (`33f048c`)
+
+### Pending — Next Session
+
+- [ ] **Review the Trio desktop spacing fix live** — computed-value-verified, but not yet seen by the client on an actual screen.
+- [ ] Resume `FIX-PLAN.md` where it was left off before this session's animation work took over.
+- [ ] Only the legal pages' real copy is missing before the site is otherwise feature-complete (per the client, end of this session).
+- [ ] The Contact page's cross-page iris transition (yellow-closes-in / black-grows-out) — designed in conversation, deliberately deferred; the self-contained entrance animation shipped instead.
+- [ ] `AboutFounderReveal.tsx`'s unused `textRect`/`photoRect` in the mobile branch (lint warning, low priority, previously deferred).
+- [ ] The mobile Trio blur-seam fix (`willChange: "filter"`) is unconfirmed on a real phone.
+- [ ] All earlier carried-forward housekeeping (`Makefile`, `about us.docx`) still open.
