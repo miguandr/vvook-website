@@ -154,7 +154,10 @@ export default function About() {
 									<br/>
 									SELECTIVE.
 								</p>
-								<p className="absolute left-[clamp(251.1px,24.54vw,471px)] top-[clamp(128.6px,12.57vw,241.2px)] font-body text-[14px] text-black max-w-[clamp(203.2px,19.84vw,300px)]">
+								{/* este título tiene una línea más que el del par 1 (4 vs 3) — se compensa sumando
+									una line-height de font-title (0.85 × --text-step-2) al offset compartido,
+									para que el hueco título→párrafo quede igual en los dos pares a cualquier ancho */}
+								<p className="absolute left-[clamp(251.1px,24.54vw,471px)] top-[calc(clamp(128.6px,12.57vw,241.2px)+(var(--text-step-2)*0.85))] font-body text-[14px] text-black max-w-[clamp(203.2px,19.84vw,300px)]">
 									WE SUPPORT OUR MODELS FROM THEIR FIRST STEPS, POSITION THEM THOUGHTFULLY IN THE GERMAN AND INTERNATIONAL MARKET, AND STAY CLOSE AND HONEST WITH THE PEOPLE WE REPRESENT
 								</p>
 							</div>
@@ -166,21 +169,11 @@ export default function About() {
 			</section>
 
 			{/* Founder: Boris */}
-			<section className="mt-12 md:mt-28 md:px-gutter md:grid md:grid-cols-2 lg:mt-32 lg:mb-18">
-				{/* Mobile-only: full-bleed crop, not boxed like tablet/desktop */}
-				<div className="relative w-full h-[150vw] overflow-hidden md:hidden">
-					<Image
-						src="/Boris_mobile.jpg"
-						priority
-						fill
-						sizes="100vw"
-						alt="Founder Boris Kralj"
-						className="object-cover object-[center_100%] scale-120"
-					/>
-				</div>
+			<section className="mt-0 md:mt-28 md:mb-36 md:px-gutter md:grid md:grid-cols-2 lg:mt-32 lg:mb-18">
 				<AboutFounderReveal
 					src="/Boris_desktop.jpg"
-					className="hidden md:block w-full lg:w-[70%] mx-auto self-center lg:order-2"
+					mobileSrc="/Boris_mobile.jpg"
+					className="w-full lg:w-[70%] mx-auto self-center lg:order-2"
 				/>
 				<div className="py-8 ml-[clamp(10.75rem,-11.89rem+90.110vw,31.25rem)] mb-8
 					md:py-0 md:ml-0 md:mb-0 md:flex md:justify-center md:items-center lg:pl-[15%]">
