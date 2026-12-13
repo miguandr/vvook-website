@@ -1,5 +1,7 @@
 "use client";
 
+import { useRef } from "react";
+import Image from "next/image";
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
@@ -38,11 +40,29 @@ function revealClip(
 	}, position);
 }
 
-const REFERENCE_WIDTH = 1352;
-const MIN_WIDTH = 1024;
-const MAX_WIDTH = 1920;
+// Reads --hero-scale (globals.css), a plain CSS custom property, not a Tailwind token — browsers
+// don't resolve calc()/clamp() on a custom property directly via getComputedStyle, so we apply it
+// to a real property on a throwaway element and read that back (same trick as GalleryCoverFlow's
+// resolvePx). This keeps the fluid-scale formula defined once, in CSS, instead of reimplemented in JS.
+function resolveHeroScale() {
+	const el = document.createElement("div");
+	el.style.position = "absolute";
+	el.style.visibility = "hidden";
+	el.style.width = "calc(var(--hero-scale) * 1000px)";
+	document.body.appendChild(el);
+	const n = parseFloat(getComputedStyle(el).width) / 1000;
+	document.body.removeChild(el);
+	return n;
+}
 
 export default function AboutHeroReveal() {
+	const modelRef = useRef<HTMLSpanElement>(null);
+	const agencyRef = useRef<HTMLSpanElement>(null);
+	const photoRef = useRef<HTMLImageElement>(null);
+	const textRef = useRef<HTMLParagraphElement>(null);
+	const berlinRef = useRef<HTMLSpanElement>(null);
+	const basedRef = useRef<HTMLSpanElement>(null);
+
 	useGSAP(() => {
 		const mm = gsap.matchMedia();
 
@@ -51,18 +71,20 @@ export default function AboutHeroReveal() {
 			(context) => {
 				const { isMobile } = context.conditions as { isMobile: boolean };
 
-				const w = Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, window.innerWidth));
-				const BOOST_EXTRA = 0.7; // cuánto extra se suma, progresivamente, por encima de 1352
-				const scale = w / REFERENCE_WIDTH + (Math.max(0, w - REFERENCE_WIDTH) / REFERENCE_WIDTH) * BOOST_EXTRA;
+				const scale = resolveHeroScale();
 				const px = (value: number) => value * scale;
 
-				const modelEl = document.querySelector(".hero-model");
-				const agencyEl = document.querySelector(".hero-agency");
-				const photoEl = document.querySelector(".hero-photo");
-				const textEl = document.querySelector(".hero-text");
-				const berlinEl = document.querySelector(".hero-berlin");
-				const basedEl = document.querySelector(".hero-based");
+				const modelEl = modelRef.current;
+				const agencyEl = agencyRef.current;
+				const photoEl = photoRef.current;
+				const textEl = textRef.current;
+				const berlinEl = berlinRef.current;
+				const basedEl = basedRef.current;
 				if (!modelEl) return;
+
+				// CSS (`invisible` in the JSX below) hides these until here — SSR paints them with
+				// no hidden state at all, so without this the full text flashes before JS ever hides it.
+				gsap.set([modelEl, agencyEl, photoEl, textEl, berlinEl, basedEl].filter(Boolean), { visibility: "visible" });
 
 				const modelSplit = new SplitText(modelEl, { type: "chars" });
 				const agencySplit = agencyEl ? new SplitText(agencyEl, { type: "chars" }) : null;
@@ -167,12 +189,11 @@ export default function AboutHeroReveal() {
 				}
 
 				if (textEl) {
-					const driftScale = isMobile ? window.innerWidth / REFERENCE_WIDTH : scale;
 					const mobileTextDrift = { start: -80, end: 70 }; // números de mobile, ajustables a mano
 					gsap.fromTo(textEl,
-						{ y: isMobile ? mobileTextDrift.start : driftScale * -95 },
+						{ y: isMobile ? mobileTextDrift.start : scale * -95 },
 						{
-							y: isMobile ? mobileTextDrift.end : driftScale * 116,
+							y: isMobile ? mobileTextDrift.end : scale * 116,
 							ease: "none",
 							scrollTrigger: {
 								trigger: textEl,
@@ -194,7 +215,7 @@ export default function AboutHeroReveal() {
 		);
 
 		mm.add("(min-width: 768px)", () => {
-			const photoEl = document.querySelector(".hero-photo");
+			const photoEl = photoRef.current;
 			if (!photoEl) return;
 
 			gsap.to(photoEl, {
@@ -209,7 +230,42 @@ export default function AboutHeroReveal() {
 				},
 			});
 		});
-	});
+	}, []);
 
-	return null;
+	return (
+		<section className="relative">
+			<h1 className="relative px-gutter hero-title mt-39.5 md:text-[16.4vw]">
+				<Image
+					ref={photoRef}
+					src="/Moses.jpg"
+					width={226}
+					height={302}
+					alt="..."
+					className="hero-photo invisible absolute w-[min(54.22vw,264px)] h-[min(74.12vw,360px)] top-[1.48em] right-gutter
+						md:right-auto md:w-[1.81em] md:h-[2.42em] md:left-[calc(var(--spacing-gutter)+3.49em)] md:top-[0.81em]"
+				/>
+				<span ref={modelRef} className="relative invisible hero-model">MODEL</span><br/>
+				<span ref={agencyRef} className="relative invisible mix-blend-difference hero-agency">AGENCY</span>
+			</h1>
+			<p ref={textRef} className="hero-text invisible font-body text-vvook-grey
+				ml-[calc(var(--spacing-gutter)+11.09vw)] mt-hero-gap-mobile
+				md:mt-hero-gap-tablet md:ml-[calc(var(--spacing-gutter)+36.2vw)]
+				lg:mt-hero-gap-desktop">
+				we celebrate
+				<br/>
+				diversity and
+				<br/>
+				emphasize
+				<br/>
+				authenticity.
+			</p>
+			<h2 className="px-gutter text-right hero-title mt-hero-gap-mobile
+				md:mt-hero-gap-tablet md:text-[16.4vw]
+				lg:mt-hero-gap-desktop">
+				<span ref={berlinRef} className="relative invisible hero-berlin">BERLIN</span>
+				<br/>
+				<span ref={basedRef} className="relative invisible hero-based">BASED</span>
+			</h2>
+		</section>
+	);
 }

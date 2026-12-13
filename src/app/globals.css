@@ -2,6 +2,16 @@
 
 html, body { background-color: var(--color-vvook-black); }
 
+:root {
+	/* About hero's fluid scale factor (used in JS to size entrance-reveal distances).
+	   Two-segment: linear 1024→1352px, then a steeper boosted slope 1352→1920px.
+	   Plain CSS custom property (not a Tailwind design token) — read via getComputedStyle. */
+	--hero-scale: calc(
+		clamp(1024px, 100vw, 1920px) / 1352px
+		+ clamp(0px, (100vw - 1352px), 568px) / 1352px * 0.7
+	);
+}
+
 @theme {
 
 	--color-vvook-yellow: #faff00;
@@ -26,6 +36,8 @@ html, body { background-color: var(--color-vvook-black); }
 	--spacing-hero-gap-mobile: 165px;
 	--spacing-hero-gap-tablet: 120px;
 	--spacing-hero-gap-desktop: 15.54vw;
+	--spacing-terms-top: clamp(1rem, -0.67rem + 7.41vw, 6rem);
+	--spacing-terms-content: clamp(20rem, 6.67rem + 59.26vw, 60rem);
 }
 
 @utility font-menu {
@@ -77,5 +89,3 @@ html, body { background-color: var(--color-vvook-black); }
 	mask-image: radial-gradient(circle at 50% 50%, #000 calc(var(--r) - var(--soft)), transparent var(--r));
 	-webkit-mask-image: radial-gradient(circle at 50% 50%, #000 calc(var(--r) - var(--soft)), transparent var(--r));
 }
-
-
