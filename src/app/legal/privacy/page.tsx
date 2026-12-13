@@ -1,3 +1,5 @@
+import PrivacyContent from "@/components/PrivacyContent";
+
 export default function Privacy() {
-	return null;
+	return <PrivacyContent />;
 }

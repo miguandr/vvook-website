@@ -1,3 +1,5 @@
+import TermsContent from "@/components/TermsContent";
+
 export default function Terms() {
-	return null;
+	return <TermsContent />;
 }
