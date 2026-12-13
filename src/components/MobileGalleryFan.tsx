@@ -7,8 +7,7 @@ import Image from "next/image";
 import { urlFor } from "@/sanity/lib/image";
 import InstagramIcon from "@/components/InstagramIcon";
 import { useSwipeNavigation } from "@/hooks/useSwipeNavigation";
-
-type SanityImage = Parameters<typeof urlFor>[0] & { _key?: string };
+import { type SanityImage, GALLERY_MAX_SIDE, revealFanIntro } from "@/lib/gallery";
 
 const THUMB_WIDTHS = [56, 44, 36, 28, 22, 16]; // px — matches w-14..w-4
 const THUMB_ASPECT = 150 / 250; // matches old thumbnail crop
@@ -18,7 +17,6 @@ const CENTER_GAP = 24;
 const THUMB_OVERLAP = 4; // px — matches -ml-1
 const FAN_PERSPECTIVE = 40;
 const MAIN_ASPECT = 402 / 679; // matches old mobile main photo crop
-const MAX_SIDE = 5;
 const TABLET_BREAKPOINT = 768;
 const TABLET_MAIN_ASPECT = 900 / 1222; // el crop viejo de tablet (más cuadrado)
 const TABLET_MAX_HEIGHT = 700; // tope de alto en tablet, equivalente al clamp de desktop
@@ -109,7 +107,7 @@ export default function MobileGalleryFan({
 
 			if (a === 0) {
 				outerVars = { width: mainW, height: mainH, x: 0, y: 0, zIndex: 20, filter: "brightness(100%)", opacity: 1 };
-			} else if (a <= MAX_SIDE) {
+			} else if (a <= GALLERY_MAX_SIDE) {
 				const widths = tablet ? TABLET_THUMB_WIDTHS : THUMB_WIDTHS;
 				const tw = widths[a - 1];
 				const th = tw / THUMB_ASPECT;
@@ -157,15 +155,7 @@ export default function MobileGalleryFan({
 
 		// reveal de entrada: el abanico "aparece" desde atrás de la principal, la más cercana primero
 	useGSAP(() => {
-		const idx = current;
-		const left: HTMLDivElement[] = [];
-		const right: HTMLDivElement[] = [];
-		for (let a = MAX_SIDE; a >= 1; a--) { const el = innerRefs.current[idx - a]; if (el) left.push(el); }
-		for (let a = 1; a <= MAX_SIDE; a++) { const el = innerRefs.current[idx + a]; if (el) right.push(el); }
-
-		const common = { rotationY: 0, scale: 0.1, opacity: 0, duration: 0.7, ease: "circ.in", delay: 0.2 };
-		gsap.from(left, { ...common, x: (i) => (left.length - i) * 10, stagger: { each: 0.08, from: "end" } });
-		gsap.from(right, { ...common, x: (i) => -(i + 1) * 10, stagger: 0.08 });
+		revealFanIntro(innerRefs.current, current, 0.2);
 
 		const credits = [nameRef.current, instaRef.current].filter(Boolean) as HTMLElement[];
 		gsap.from(credits, { y: 12, opacity: 0, duration: 1, ease: "power3.out", delay: 0.6 });
@@ -175,18 +165,17 @@ export default function MobileGalleryFan({
 
 
 	const move = (dir: 1 | -1) => {
-		setCurrent((c) => {
-			const next = Math.max(0, Math.min(total - 1, c + dir));
-			if (next !== c) applyFor(next, true);
-			currentRef.current = next;
-			return next;
-		});
+		const next = Math.max(0, Math.min(total - 1, currentRef.current + dir));
+		if (next === currentRef.current) return;
+		applyFor(next, true);
+		currentRef.current = next;
+		setCurrent(next);
 	};
 
 	useSwipeNavigation(stageRef, move, total, isTablet ? 70 : 40);
 
 	return (
-		<div ref={stageRef} className="relative w-full" style={{ height: stageH }}>
+		<div ref={stageRef} className="relative w-full touch-pan-y active:cursor-grabbing" style={{ height: stageH }}>
 			<div className="absolute inset-0 overflow-hidden opacity-0 pointer-events-none" aria-hidden>
 				{photos.map((photo, i) => {
 					if (i === current) return null;
@@ -217,6 +206,7 @@ export default function MobileGalleryFan({
 								alt=""
 								fill
 								sizes={isMain ? "100vw" : "60px"}
+								draggable={false}
 								className="object-contain"
 							/>
 						</div>

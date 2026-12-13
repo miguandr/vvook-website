@@ -7,16 +7,13 @@ import Image from "next/image";
 import InstagramIcon from "@/components/InstagramIcon";
 import { urlFor } from "@/sanity/lib/image";
 import { useSwipeNavigation } from "@/hooks/useSwipeNavigation";
-
-
-type SanityImage = Parameters<typeof urlFor>[0] & { _key?: string };
+import { type SanityImage, GALLERY_MAX_SIDE, revealFanIntro } from "@/lib/gallery";
 
 const THUMB_BASE_CSS = "clamp(60px, 40px + 7.5vw, 162px)";
 const OVERLAP_CSS = "clamp(-36px, -63.6px + 4.8vw, -10px)";
 const MAIN_HEIGHT_CSS = "clamp(480px, calc(100vh - 120px), 700px)";
 const MAIN_ASPECT = 900 / 1222;
 const THUMB_ASPECT = 300 / 500;
-const MAX_SIDE = 5;
 
 function resolvePx(prop: "width" | "marginLeft" | "height", value: string) {
 	const el = document.createElement("div");
@@ -58,7 +55,7 @@ export default function GalleryCoverflow({
 
 		const offsets: number[] = [];
 		let edge = w / 2;
-		for (let d = 0; d < MAX_SIDE; d++) {
+		for (let d = 0; d < GALLERY_MAX_SIDE; d++) {
 			const tw = thumbBasePx * (1 - d * 0.125);
 			if (d > 0) edge += overlapPx;
 			offsets[d] = edge + tw / 2;
@@ -86,7 +83,7 @@ export default function GalleryCoverflow({
 
 			if (a === 0) {
 				outerVars = { width: w, height: mainH, x: 0, y: 0, zIndex: 20, filter: "brightness(100%)", opacity: 1 };
-			} else if (a <= MAX_SIDE) {
+			} else if (a <= GALLERY_MAX_SIDE) {
 				const tw = thumbBasePx * (1 - (a - 1) * 0.125);
 				const th = tw / THUMB_ASPECT;
 				outerVars = {
@@ -100,7 +97,7 @@ export default function GalleryCoverflow({
 				};
 				rot = -sign * (a === 1 ? 25 : 30);
 			} else {
-				outerVars = { width: 0, height: 0, x: sign * (offsets[MAX_SIDE - 1] ?? 0) * 1.4, opacity: 0 };
+				outerVars = { width: 0, height: 0, x: sign * (offsets[GALLERY_MAX_SIDE - 1] ?? 0) * 1.4, opacity: 0 };
 			}
 
 			// perspective is LOCAL to each photo (from its own center), exactly like perspective(100px) in the static version
@@ -134,27 +131,16 @@ export default function GalleryCoverflow({
 	// Must stay BELOW the useLayoutEffect above: it needs the final positions already set.
 	// It only animates the INNER layer, so it never fights the outer layer (position / size).
 	useGSAP(() => {
-		const idx = current;
-		const left: HTMLDivElement[] = [];  // far → near (same order as your .fan-left in the DOM)
-		const right: HTMLDivElement[] = []; // near → far (same order as your .fan-right)
-		for (let a = MAX_SIDE; a >= 1; a--) { const el = innerRefs.current[idx - a]; if (el) left.push(el); }
-		for (let a = 1; a <= MAX_SIDE; a++) { const el = innerRefs.current[idx + a]; if (el) right.push(el); }
-
-		const common = { rotationY: 0, scale: 0.1, opacity: 0, duration: 0.7, ease: "circ.in" };
-		gsap.from(left, { ...common, x: (i) => (left.length - i) * 10, stagger: { each: 0.08, from: "end" } });
-		gsap.from(right, { ...common, x: (i) => -(i + 1) * 10, stagger: 0.08 });
-
+		revealFanIntro(innerRefs.current, current);
 		gsap.from(nameRef.current, { y: 12, opacity: 0, duration: 1, ease: "power3.out", delay: 1.4 });
-		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [total]);
 
 	const move = (dir: 1 | -1) => {
-		setCurrent((c) => {
-			const next = Math.max(0, Math.min(total - 1, c + dir));
-			if (next !== c) applyFor(next, true);
-			currentRef.current = next;
-			return next;
-		});
+		const next = Math.max(0, Math.min(total - 1, currentRef.current + dir));
+		if (next === currentRef.current) return;
+		applyFor(next, true);
+		currentRef.current = next;
+		setCurrent(next);
 	};
 
 	useSwipeNavigation(stageRef, move, total, 70);
@@ -180,7 +166,7 @@ export default function GalleryCoverflow({
 	return (
 		<div
 			ref={stageRef}
-			className="relative w-full"
+			className="relative w-full touch-pan-y active:cursor-grabbing"
 			style={{ height: MAIN_HEIGHT_CSS }} // CHANGED — removed perspective / perspectiveOrigin (it's now per photo)
 		>
 			{photos.map((photo, i) => {
@@ -194,7 +180,7 @@ export default function GalleryCoverflow({
 						key={photo._key ?? i} ref={(el) => { if (el) itemRefs.current[i] = el; }}
 						className="absolute left-1/2 top-1/2">
 						<div ref={(el) => { if (el) innerRefs.current[i] = el; }} className="relative w-full h-full">
-							<Image src={src} alt="" fill sizes="500px" className="object-contain" />
+							<Image src={src} alt="" fill sizes="500px" draggable={false} className="object-contain" />
 						</div>
 					</div>
 				);
