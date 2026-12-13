@@ -1,8 +1,12 @@
 "use client";
 
+import { useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
+import { useGSAP } from "@gsap/react";
+import gsap from "gsap";
 import Logo from "./Logo";
+import { useHeaderVisibility } from "@/hooks/useHeaderVisibility";
 
 
 function NavLink({
@@ -44,6 +48,15 @@ export default function Header() {
 	const logoColor = isHome ? "text-vvook-black" : "text-vvook-yellow";
 	const contactLabel = isContactPage ? "CLOSE" : "CONTACT";
 
+	const hidden = useHeaderVisibility();
+	const headerRef = useRef<HTMLElement>(null);
+	const logoLayerRef = useRef<HTMLDivElement>(null);
+
+	useGSAP(() => {
+		if (isModelPage) return;
+		const targets = [headerRef.current, logoLayerRef.current].filter(Boolean);
+		gsap.to(targets, { y: hidden ? -150 : 0, duration: 0.5, ease: "power2.inOut" });
+	}, [hidden, isModelPage]);
 
 	if (isModelPage) {
 		return (
@@ -95,9 +108,11 @@ export default function Header() {
 
 	return (
 		<>
-			{/* Text layer — blended on non-Home pages, logo excluded entirely */}
+			{/* Text layer — blended everywhere except Home, which has a flat, known yellow
+				background and doesn't need to adapt (blend would actually mis-tint it); logo excluded entirely */}
 			<header
-				className={`fixed px-gutter top-0 inset-x-0 z-10 pointer-events-none ${isHome ? "" : "mix-blend-difference"}`}>
+				ref={headerRef}
+				className={`fixed px-gutter top-0 inset-x-0 z-40 pointer-events-none ${isHome ? "" : "mix-blend-difference"}`}>
 
 				{/* Mobile */}
 				<div className="md:hidden">
@@ -167,7 +182,7 @@ export default function Header() {
 			</header>
 
 			{/* Logo layer — separate fixed element, never blends */}
-			<div className="fixed inset-x-0 top-0 z-10 py-4 flex justify-center pointer-events-none">
+			<div ref={logoLayerRef} className="fixed inset-x-0 top-0 z-40 py-4 flex justify-center pointer-events-none">
 				<div className={`w-[27.61vw] md:w-[14.55vw] pointer-events-auto ${isContactPage ? "invisible" : ""}`}>
 					<Link href="/" className="block active:animate-focus-pull" aria-label="Vvook Management home">
 						<Logo color={logoColor} />
