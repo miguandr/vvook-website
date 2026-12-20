@@ -1608,3 +1608,67 @@ Miguel flagged that constant Playwright verification (navigate/resize/screenshot
 - [ ] The About tablet-rotation panel bug — still not reproducible as of this session; don't act on it again without a fresh, real repro.
 - [ ] The Contact page's cross-page iris transition (yellow-closes-in / black-grows-out) — brainstormed long ago, deliberately deferred, not started.
 - [ ] The mobile Trio blur-seam `willChange` fix is unconfirmed on a real phone.
+
+## Session 22 — 2026-12-20
+
+### Goal
+
+Pick up the `feat/model-page` branch's 64 unmerged commits, get them into `dev`, run a technical audit, chase down real bugs the audit and Miguel's own testing surfaced, and start preparing the Netlify/Sanity/domain handover to Boris.
+
+### 1. The PR that never got opened
+
+`feat/model-page` had 64 commits sitting on top of the last merge (PR #11, Dec 3) with no new PR ever raised for them — found by `gh pr list` showing nothing open and `git log origin/dev..origin/feat/model-page` showing a real gap. Opened PR #12 (`feat/model-page` → `dev`), Miguel merged it himself. A follow-up fix later in the session went through the same path as PR #13.
+
+**`main` has never been touched.** Its last commit is the original Aug 17 scaffold — every PR in this project's history has landed on `dev`, none on `main`, which is 126 commits behind as of this session. This surfaced mid-session as a real red herring (see below) and is now an explicit, deliberate decision: Miguel will merge `dev` → `main` once, at the very end of the project, not incrementally.
+
+### 2. Gallery image-resolution jump — preload, then a second bug the preload fix caused
+
+Miguel reported the main gallery photo appearing narrow then "jumping" wide on both mobile and desktop. Measured it directly (sampling `img.complete`/width every ~50ms through a transition) rather than guessing: promoting a thumbnail to main swaps its image source from a 350px request to a 900px one, and on a cold cache that fetch takes long enough to show as a visible blank-then-pop-in. Fixed by preloading the full-res version of every photo in the visible range via invisible `<Image>` elements, keyed by index so only newly-entering photos re-fetch.
+
+That fix had a side effect, caught by Miguel afterward: thumbnails were already sitting in their final, fully-visible position the instant the page mounted (set synchronously via `gsap.set`), so when the (now load-gated) fan-reveal animation finally fired, it visibly snapped them back to hidden before replaying — an "appear, disappear, reappear" flash that got worse the longer the main photo took to load. Fixed properly this time: thumbnails start invisible from the very first mount (a new `hideThumbs` flag on `applyFor`), the rotation settles while nothing is visible, and only a clean opacity fade-in — gated on the main photo's load — is ever actually seen.
+
+### 3. Two bugs from the same root cause: client-side navigation leaves stale state behind
+
+**The header disappeared on model pages**, but only when navigating there via a `<Link>` click from a page where the header had been scroll-hidden — never on a fresh URL load. Reproduced on purpose: scrolled Home to trigger the hide-on-scroll GSAP tween (`transform: translateY(-150px)` applied directly to the DOM node), then clicked into a model page without a full reload. React reused the same `<header>` DOM element across the two completely different JSX branches (scroll-hiding header vs. the model page's static one), and since the model-page branch never declares a `style`/`transform` of its own, the old inline transform just stayed on the node — the header was still there, 150px above the viewport. Fixed with distinct `key`s on each branch, forcing React to actually remount instead of reusing the node.
+
+**The scroll-down intro effect was unreliable on desktop only.** Root cause, confirmed against Next.js 16's own documented behavior (not guessed): Next's own navigation logic scrolls the new page to the top automatically, but explicitly *skips* elements that are `position: fixed` or `sticky` when deciding what to scroll. The header is `fixed` everywhere except model pages, where it's `static` — so only on model pages does Next's own scroll-reset actually engage, occasionally racing the `ScrollToBottom` component's own animation and cancelling it. Fixed at the source: `scroll={false}` on the Home → model-page `<Link>`, with `ScrollToBottom` now resetting scroll to the top itself before animating down, so only one thing ever controls that scroll.
+
+### 4. A fix applied, then explicitly reverted, because the premise was wrong
+
+Partway through chasing the gallery jump, found (and fixed) a related issue: the gallery's photo wrapper has no size or position in the server-rendered HTML at all — everything is set by GSAP after mount, so on a slow real connection (not local dev, where it's instant) the unstyled box is briefly visible. Gave the main photo real inline CSS sizing (`height` + `aspect-ratio`) so it looks right from the first pixel, and removed an incorrect `loading="lazy"` on what is actually the page's LCP image.
+
+Miguel reported the same symptom again afterward, but his read was different: it worked perfectly on localhost, so the problem had to be in what was actually deployed — not the code. He was right. The actual cause (confirmed by fetching the refs): PR #12 genuinely had been merged, but the local clone's `origin/dev` ref was stale, and separately, Netlify's `dev`-branch preview just needed a moment to rebuild after that merge. The SSR-sizing fix was real and independently verified, but it wasn't the bug he was reporting — reverted it on his explicit call ("quítalo, no hace falta ningún commit") rather than leave an unrelated change in because it happened to be correct.
+
+### 5. Full technical audit, then most of it declined on purpose
+
+Ran `$impeccable audit` across every page (desktop + mobile), backed by the mechanical detector plus a manual pass. Score: 18/20. One real, systemic finding: 7 files call `gsap.matchMedia()` for viewport breakpoints but never branch on `prefers-reduced-motion`, despite the project's own non-negotiable requiring it and a correct reference pattern already existing in two other components (`CardReveal.tsx`, `AboutTrioReveal.tsx`). Also flagged, and later confirmed as a false positive: a "low contrast" warning on the model page's measurement row, caused by the detector scanning mid-fade-in-animation rather than any real color problem (`--color-vvook-grey` passes AA at rest, verified by hand).
+
+Applied the reduced-motion fix to all 7 files (each one read individually first — two of them, `AboutHeroReveal`/`AboutFounderReveal`, hide content behind CSS until JS reveals it, so "skip the animation" had to be done carefully to avoid leaving them permanently invisible). Miguel reverted all of it on sight: "me da exactamente igual la accesibilidad... el que no tenga la accesibilidad, que no se meta en mi web." Reverted cleanly via `git checkout`, no debate — this is a deliberate, explicit product decision, not an oversight, and shouldn't be re-proposed without a reason to revisit it.
+
+Of what's left: the legal pages' line-length (P2) is agreed but not yet done; the gallery dual-mount (P2) stays deferred, Miguel doesn't have a layout-safe way to collapse it; the `theme-color` duplication (P3) is fine as-is by his call.
+
+### 6. Starting the Boris handover
+
+The relationship with Boris cooled over payment terms (he wants an invoice now, which changes what the agreed fee nets out to after taxes — a separate negotiation from anything technical). New plan: four staged payments, each unlocking the next piece — site live + Sanity access at payment 1, the Netlify account itself at payment 3, the GitHub repo at payment 4.
+
+Started on the technical side of payment 1: connected the real domain to Netlify (Boris's DNS is at Strato; sent him the exact A record for the apex and CNAME for `www`, explicitly leaving MX/SPF/DKIM/DMARC alone since email runs on Google Workspace, confirmed completely independent of the web host). Tried to deploy the Sanity Studio to a real hosted URL (`vvook-management.sanity.studio`) so Boris has somewhere to actually log in — blocked: Miguel's role on Boris's Sanity project doesn't have the `sanity.project.read` grant needed to deploy. Asked Boris to bump it to Administrator.
+
+### Commits this session
+
+- `chore(studio): bump sanity and @sanity/vision to 6.28.2` (`9bb12c9`)
+- `feat(studio): make talent instagram field optional` (`dedb53f`)
+- `fix(gallery): resolve resolution jump, delayed intro reveal, and missing-Instagram fallback` (`9413fa1`)
+- `fix(header): clear leftover scroll-hide transform when navigating to a model page` (`61fa2f0`)
+- `fix(nav): stop Next's scroll-to-top from racing the model page's scroll-down intro` (`c0f29c9`)
+- `fix(gallery): fade thumbnails in instead of letting them flash and replay` (`a123c39`)
+- PR #12 (`feat/model-page` → `dev`) and PR #13 (same), both merged
+
+### Pending — Next Session
+
+- [ ] Legal pages' line-length (P2 from the audit) — agreed, not yet applied.
+- [ ] Waiting on Boris: Sanity Administrator role (to deploy the Studio) and the Strato DNS change (apex A record + `www` CNAME).
+- [ ] Once DNS propagates: verify HTTPS provisions and the real domain actually serves the site.
+- [ ] `dev` → `main` merge — deliberately deferred to the very end of the project, not before.
+- [ ] Gallery dual-mount — still deferred, no layout-safe fix identified yet.
+- [ ] The Maria talent page (single photo) throws "GSAP target not found" warnings in console — found in passing, confirmed pre-existing, not yet fixed.
+- [ ] The Contact page's cross-page iris transition, and the mobile Trio blur-seam `willChange` fix on a real phone — both still carried forward, untouched.
