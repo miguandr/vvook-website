@@ -1552,7 +1552,59 @@ Also shipped: a global header hide-on-scroll-down/show-on-scroll-up (`useHeaderV
 ### Pending — Next Session
 
 - [ ] Resume `FIX-PLAN.md` at **4.4's deferred fix**: one mount point choosing which gallery component actually renders, instead of mounting both and hiding one with CSS.
-- [ ] Phase 4 onward in `FIX-PLAN.md` — the fluid design system work (space scale, replacing one-off clamps, Trio's `absolute` layout) hasn't been touched this session.
-- [ ] The About tablet-rotation panel bug — not reproducible as of this session; don't act on it again without a fresh, real repro.
-- [ ] The legal pages' real copy (Impressum from Boris, a privacy policy) is still the only missing content.
-- [ ] `Makefile` and `"about us.docx"` are still sitting untracked — carried forward again.
+- [ ] The About tablet-rotation panel bug — not reproducible as of session 20; don't act on it again without a fresh, real repro.
+
+## Session 21 — 2026-12-20
+
+### Goal
+
+Finish `FIX-PLAN.md`: Phase 4 (fluid design system), Phase 5 (data/performance/SEO), Phase 6 (accessibility), Phase 7 (cleanup) — plus add the real Impressum and Privacy Policy content once Boris sent it. By the end of this session the entire audit-derived checklist is done or explicitly decided, except one deliberately-deferred item.
+
+### 1. Phase 4 — the space scale existed on paper, just not in code
+
+`docs/DESIGN-SYSTEM.md` already specified a 4-step space scale (`--space-s/m/l/xl`) — it had just never been added to `globals.css`. Added it verbatim. Then surveyed every one-off `clamp()` in the codebase (~20 of them) to see which could be replaced by the new tokens without changing anything visually: **none matched exactly** — each one was hand-derived for its own specific spot, not drawn from a shared scale. Decided not to force a retroactive replacement that would shift the design Miguel already tuned; the scale is there for new work going forward. Also explicitly decided Trio's ticker keeps its `position: absolute` layout (it's deliberately decorative, credits-roll-style positioning, not the "plain layout relationship" the design doc's rule is actually about) and left the existing `--spacing-gutter` token alone (its formula doesn't match the design doc's prescribed one, but changing it would visibly shift padding sitewide — flagged, not touched).
+
+### 2. Phase 5 — three real, verified findings
+
+**Caching**: Home and model pages were fully static until the next deploy — added `export const revalidate = 60` to both, so Sanity edits show up within a minute.
+
+**Images**: confirmed with real numbers, not a guess — the desktop gallery requested thumbnails at 125px wide but rendered them up to 162px, blurry on any retina screen (bumped to 350px). Also found the About hero's photo — the actual LCP (Largest Contentful Paint) image, confirmed via a real console warning — had no `preload` at all, while two below-the-fold photos (Trio, Founder) had it misapplied, competing for bandwidth with the image that actually needed to load first. `priority` is deprecated in Next 16 in favor of `preload` (confirmed in the docs, not assumed).
+
+**SEO**: every page shared one static title. Added `generateMetadata` to the model page (real name/photo per model, used for the page title and the Open Graph share-card image), static `metadata` on About/Contact/legal, and `sitemap.ts`/`robots.ts` (Next's file conventions — no hand-rolled XML). Explained Open Graph itself along the way: the meta tags that control how a shared link's preview card looks in WhatsApp/Slack/etc.
+
+### 3. Phase 6 — accessibility, including two things worth remembering
+
+All 7 items done. Two are worth remembering beyond the mechanical fixes (alt text, aria-labels, bigger tap targets, missing `h1`s, a `CLOSE` button that now falls back to `/` instead of leaving the site):
+
+- **Keyboard operability isn't redundant with touch.** Miguel's intuition was "if someone can't swipe, they can't tap a button either" — not true. A swipe is a coordinated drag gesture; a tap is a single point of contact, reachable by voice control ("tap next photo", which only works if the button has a real `aria-label`) or switch-access hardware that can activate a button but can't perform a custom gesture. Added real `<button>`s (with a new `ChevronIcon`) plus arrow-key support to both galleries.
+- **Rapid input needs its own debounce, not just the gesture that happens to have one.** The swipe gesture already had a 500ms lock; the new buttons and keyboard didn't, and rapid real-world tapping on mobile Safari (found via a user screenshot, not a lab reproduction) briefly corrupted a photo's render — many unthrottled instant-resize calls stacking faster than the browser could paint. Fixed by moving the lock inside `move()` itself, so every input path (tap, key, swipe) is protected the same way, instead of duplicating the guard per input type.
+
+Contrast was checked with real math (not eyeballed): the site's one grey (`#8C8C8C`) against its black background computes to 5.96:1, comfortably over WCAG AA's 4.5:1 — confirmed it's never used against a light background anywhere in the codebase, so no fix was needed there.
+
+### 4. Phase 7 — cleanup, and a stale non-negotiable caught along the way
+
+Deleted an orphaned `/style-guide` page (broken classes, nothing linked to it), the empty `Makefile`, and `"about us.docx"` (Miguel's call). Translated ~16 leftover Spanish code comments and dropped 3 stale session markers (`// NEW`, `// CHANGED`). While updating `CLAUDE.md`'s Known Issues to match reality, found a non-negotiable rule that had quietly gone stale: it said client-edited content (including About copy and contact info) comes from Sanity — but Miguel's own 6.2 decision earlier this session was the opposite (that copy stays hardcoded; the client contacts him directly for changes). Fixed the rule to match the actual decision instead of leaving two true statements contradicting each other in the project's own docs.
+
+### 5. Legal content arrives, plus a real design conversation about hierarchy
+
+Boris sent the real Impressum and Privacy Policy text (bilingual) mid-session. Privacy's 8 numbered sections mapped directly onto the existing Terms-style numbered-clause shape; Impressum's address/contact blocks didn't — numbering a postal address "(1) Vvook Management (2) Owner: Boris Kralj..." would've read as nonsense, so `LegalSection` got a `plain` flag to skip the "§N"/"(n)" numbering specifically for that shape of content. Also gave `LegalSection.title` the same array-of-forced-lines treatment the page-level title already had, so one long translated section label could be broken into 2 lines deliberately on desktop instead of stretching edge to edge.
+
+This led to a real back-and-forth about whether legal-page typography should match the rest of the site. Landed on: no, it doesn't need to be identical — the component already had a precedent for this (clause body text is deliberately `normal-case`, since sustained-uppercase is harder to read in long paragraphs), and Miguel extended that logic to section titles himself (uppercase + grey as the hierarchy signal against white body text, both at the same size, rather than a size jump). The one thing that *should* stay shared no matter what: the fluid token scale itself — the point of the system is that everything scales together, not that everything looks identical.
+
+### Process note
+
+Miguel flagged that constant Playwright verification (navigate/resize/screenshot after every small change) burns a lot of tokens for things he can just check himself. New default: describe what changed and what to look at, let him confirm, and save full Playwright review passes for a new feature's first confirmation or an explicit end-of-session review — not a reflex after every change.
+
+### Commits this session
+
+- `feat(seo): revalidate, per-page metadata, sitemap and robots.txt` (`2b5d745`)
+- `feat(a11y): keyboard gallery nav, alt text, aria-labels, headings, image loading fixes` (`17c9024`)
+- `chore: remove orphaned style-guide page` (`ba526de`)
+- `feat(legal): Impressum and Privacy Policy content, section title line-break support` (`d2cd1e5`)
+
+### Pending — Next Session
+
+- [ ] Resume `FIX-PLAN.md` at **4.4's deferred fix**: one mount point choosing which gallery component actually renders, instead of mounting both and hiding one with CSS. This is the only item left from the entire original audit.
+- [ ] The About tablet-rotation panel bug — still not reproducible as of this session; don't act on it again without a fresh, real repro.
+- [ ] The Contact page's cross-page iris transition (yellow-closes-in / black-grows-out) — brainstormed long ago, deliberately deferred, not started.
+- [ ] The mobile Trio blur-seam `willChange` fix is unconfirmed on a real phone.
