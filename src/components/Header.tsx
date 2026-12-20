@@ -66,7 +66,7 @@ export default function Header() {
 
 	if (isModelPage) {
 		return (
-			<header className="px-gutter">
+			<header key="model-header" className="px-gutter">
 				<div className="md:hidden grid grid-cols-3 items-center">
 					<div className="flex gap-8 font-menu items-center">
 						<NavLink href="/" className={link} active={isHome}>MODELS</NavLink>
@@ -117,6 +117,7 @@ export default function Header() {
 			{/* Text layer — blended everywhere except Home, which has a flat, known yellow
 				background and doesn't need to adapt (blend would actually mis-tint it); logo excluded entirely */}
 			<header
+				key="site-header"
 				ref={headerRef}
 				className={`fixed px-gutter top-0 inset-x-0 z-40 pointer-events-none ${isHome ? "" : "mix-blend-difference"}`}>
 
