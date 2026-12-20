@@ -1,11 +1,38 @@
 import { getTalentBySlug } from "@/sanity/lib/getTalentBySlug";
 import { notFound } from "next/navigation";
+import type { Metadata } from "next";
+import { urlFor } from "@/sanity/lib/image";
 import GalleryCoverflow from "@/components/GalleryCoverFlow";
 import ScrollToBottom from "@/components/ScrollToBottom";
 import MobileGalleryFan from "@/components/MobileGalleryFan";
+import TalentMeasurements from "@/components/TalentMeasurements";
 
 
 type Params = Promise<{ slug: string }>;
+
+export const revalidate = 60;
+
+export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
+	const { slug } = await params;
+	const talent = await getTalentBySlug(slug);
+	if (!talent) return {};
+
+	const title = `${talent.name} — Vvook Management`;
+	const description = `${talent.name}, talent represented by Vvook Management, a Berlin-based model agency.`;
+	const image = talent.gallery?.[0]
+		? urlFor(talent.gallery[0]).width(1200).height(630).url()
+		: undefined;
+
+	return {
+		title,
+		description,
+		openGraph: {
+			title,
+			description,
+			images: image ? [{ url: image, width: 1200, height: 630 }] : undefined,
+		},
+	};
+}
 
 export default async function Page({ params }: {params: Params}) {
 	const { slug } = await params;
@@ -45,19 +72,16 @@ export default async function Page({ params }: {params: Params}) {
 				/>
 			</div>
 
-			{/* Measuraments */}
-			<div className={`grid ${extraValue != null ? "grid-cols-6" : "grid-cols-5"} justify-items-center max-w-md mx-auto mt-8 mb-4 font-menu text-[12px] text-center justify-center text-vvook-grey
-				md:max-w-2xl md:gap-x-[clamp(92px,44.5px+4.64vw,128px)] md:mt-[clamp(32.00px,-27.29px+3.922vw,48.00px)] md:text-[clamp(12.00px,9.71px+0.223vw,14.00px)]
-				lg:max-w-md lg:mb-2`}>
-				<div><p>Height</p><p>{talent.height}</p></div>
-				<div><p>Chest</p><p>{talent.chest}</p></div>
-				<div><p>Waist</p><p>{talent.waist}</p></div>
-				<div><p>Hips</p><p>{talent.hips}</p></div>
-				<div><p>Shoes</p><p>{talent.shoes}</p></div>
-				{extraValue != null && (
-					<div><p>{extraLabel}</p><p>{extraValue}</p></div>
-				)}
-			</div>
+			{/* Measurements */}
+			<TalentMeasurements
+				height={talent.height}
+				chest={talent.chest}
+				waist={talent.waist}
+				hips={talent.hips}
+				shoes={talent.shoes}
+				extraLabel={extraLabel}
+				extraValue={extraValue}
+			/>
 		</main>
 	)
 }

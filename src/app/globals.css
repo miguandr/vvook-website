@@ -2,6 +2,16 @@
 
 html, body { background-color: var(--color-vvook-black); }
 
+:root {
+	/* About hero's fluid scale factor (used in JS to size entrance-reveal distances).
+	   Two-segment: linear 1024→1352px, then a steeper boosted slope 1352→1920px.
+	   Plain CSS custom property (not a Tailwind design token) — read via getComputedStyle. */
+	--hero-scale: calc(
+		clamp(1024px, 100vw, 1920px) / 1352px
+		+ clamp(0px, (100vw - 1352px), 568px) / 1352px * 0.7
+	);
+}
+
 @theme {
 
 	--color-vvook-yellow: #faff00;
@@ -11,53 +21,46 @@ html, body { background-color: var(--color-vvook-black); }
 	--font-mono: var(--font-anonymous-pro), monospace;
 	--font-serif: var(--font-playfair), serif;
 
-	--text-step--2: clamp(0.5208rem, 0.5066rem + 0.0565vw, 0.56rem);
-	--text-step--1: clamp(0.625rem,  0.5978rem + 0.1081vw, 0.7rem);
-	--text-step-0:  clamp(0.75rem,   0.7047rem + 0.1802vw, 0.875rem);
-	--text-step-1:  clamp(0.9rem,    0.8298rem + 0.2793vw, 1.0938rem);
-	--text-step-2:  clamp(1.08rem,   0.976rem  + 0.414vw,  1.3672rem);
-	--text-step-3:  clamp(1.296rem,  1.1464rem + 0.5953vw, 1.709rem);
-	--text-step-4:  clamp(1.5552rem, 1.3448rem + 0.8375vw, 2.1362rem);
-	--text-step-5:  clamp(1.8662rem, 1.575rem  + 1.159vw,  2.6703rem);
-	--text-step-6:  clamp(2.2395rem, 1.8417rem + 1.5832vw, 3.3382rem);
+	/* Fluid type scale */
+	--text-step--1: clamp(0.6875rem, 0.6667rem + 0.0926vw, 0.75rem);  /* 11 → 12px */
+	--text-step-0:  clamp(0.875rem,  0.8333rem + 0.1852vw, 1rem);     /* 14 → 16px */
+	--text-step-1:  clamp(1.125rem,  1rem      + 0.5556vw, 1.5rem);   /* 18 → 24px */
+	--text-step-2:  clamp(1.5rem,    1.1667rem + 1.4815vw, 2.5rem);   /* 24 → 40px */
+	--text-step-3:  clamp(2.25rem,   1.3333rem + 4.0741vw, 5rem);     /* 36 → 80px */
+	--text-display: clamp(4rem,      -0.6667rem + 20.7407vw, 18rem); /* 64 → 288px */
 
+	--text-step-menu:       clamp(0.75rem, 0.7083rem + 0.1852vw, 0.875rem); /* 12 → 14px */
+	--text-step-boris-name: clamp(1.5rem,   1.3333rem + 0.7407vw, 2rem);     /* 24 → 32px */
 
 	--spacing-gutter: clamp(1.00rem, 0.21rem + 3.162vw, 4.00rem);
+	--spacing-space-s:  clamp(0.75rem, 0.6667rem + 0.3704vw, 1rem);   /* 12 → 16px */
+	--spacing-space-m:  clamp(1.5rem,  1.1667rem + 1.4815vw, 2.5rem); /* 24 → 40px */
+	--spacing-space-l:  clamp(3rem,    2rem      + 4.4444vw, 6rem);   /* 48 → 96px */
+	--spacing-space-xl: clamp(5rem,    3.3333rem + 7.4074vw, 10rem);  /* 80 → 160px */
 	--spacing-hero-gap-mobile: 165px;
 	--spacing-hero-gap-tablet: 120px;
 	--spacing-hero-gap-desktop: 15.54vw;
+	--spacing-terms-top: clamp(1rem, -0.67rem + 7.41vw, 6rem);
+	--spacing-terms-content: clamp(20rem, 6.67rem + 59.26vw, 60rem);
 }
 
 @utility font-menu {
 	font-family: var(--font-mono), monospace;
-	font-size: clamp(0.625rem, 0.534rem + 0.362vw, 0.875rem);
+	font-size: var(--text-step-menu);
 	text-transform: uppercase;
 }
 
 @utility font-body {
 	font-family: var(--font-mono), monospace;
-	font-size: 0.875rem;
+	font-size: var(--text-step-0);
 	text-transform: uppercase;
 	line-height: 0.95;
 }
 
-@utility font-body-desktop {
-	font-family: var(--font-mono), monospace;
-	font-size: 0.85rem;
-	text-transform: uppercase;
-	line-height: 0.95;
-}
 
 @utility font-title {
 	font-family: var(--font-serif), serif;
-	font-size: clamp(1.75rem, 1.478rem + 1.081vw, 2.776rem);
-	text-transform: uppercase;
-	line-height: 0.85;
-}
-
-@utility font-title-desktop {
-	font-family: var(--font-serif), serif;
-	font-size: clamp(1.75rem, 0.89rem + 1.339vw, 2.50rem);
+	font-size: var(--text-step-2);
 	text-transform: uppercase;
 	line-height: 0.85;
 }
@@ -84,5 +87,9 @@ html, body { background-color: var(--color-vvook-black); }
 	}
 }
 
-
-
+@utility contact-circle {
+	--r: 0px;
+	--soft: 22px;
+	mask-image: radial-gradient(circle at 50% 50%, #000 calc(var(--r) - var(--soft)), transparent var(--r));
+	-webkit-mask-image: radial-gradient(circle at 50% 50%, #000 calc(var(--r) - var(--soft)), transparent var(--r));
+}

@@ -5,18 +5,17 @@ import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import Image from "next/image";
 import InstagramIcon from "@/components/InstagramIcon";
+import ChevronIcon from "@/components/ChevronIcon";
 import { urlFor } from "@/sanity/lib/image";
 import { useSwipeNavigation } from "@/hooks/useSwipeNavigation";
-
-
-type SanityImage = Parameters<typeof urlFor>[0] & { _key?: string };
+import { type SanityImage, GALLERY_MAX_SIDE, revealFanIntro } from "@/lib/gallery";
+import { VVOOK_INSTAGRAM_URL } from "@/lib/site";
 
 const THUMB_BASE_CSS = "clamp(60px, 40px + 7.5vw, 162px)";
 const OVERLAP_CSS = "clamp(-36px, -63.6px + 4.8vw, -10px)";
 const MAIN_HEIGHT_CSS = "clamp(480px, calc(100vh - 120px), 700px)";
 const MAIN_ASPECT = 900 / 1222;
 const THUMB_ASPECT = 300 / 500;
-const MAX_SIDE = 5;
 
 function resolvePx(prop: "width" | "marginLeft" | "height", value: string) {
 	const el = document.createElement("div");
@@ -42,11 +41,14 @@ export default function GalleryCoverflow({
 }) {
 	const [current, setCurrent] = useState(initialIndex);
 	const currentRef = useRef(initialIndex);
+	const movingRef = useRef(false);
 	const [mainW, setMainW] = useState(0);
 	const stageRef = useRef<HTMLDivElement>(null);
 	const itemRefs = useRef<Record<number, HTMLDivElement>>({});   // OUTER layer: position, size, brightness
 	const innerRefs = useRef<Record<number, HTMLDivElement>>({});  // INNER layer: perspective + rotation
 	const geometry = useRef({ offsets: [] as number[], thumbBasePx: 0, mainW: 0, mainH: 0 });
+	const nameRef = useRef<HTMLHeadingElement>(null);
+	const mainImgRef = useRef<HTMLImageElement>(null);
 	const total = photos.length;
 
 	const computeGeometry = () => {
@@ -57,7 +59,7 @@ export default function GalleryCoverflow({
 
 		const offsets: number[] = [];
 		let edge = w / 2;
-		for (let d = 0; d < MAX_SIDE; d++) {
+		for (let d = 0; d < GALLERY_MAX_SIDE; d++) {
 			const tw = thumbBasePx * (1 - d * 0.125);
 			if (d > 0) edge += overlapPx;
 			offsets[d] = edge + tw / 2;
@@ -67,7 +69,7 @@ export default function GalleryCoverflow({
 		setMainW(w);
 	};
 
-	// CHANGED — position/size go to the outer layer, rotation to the inner layer
+	// Position/size live on the outer layer, rotation on the inner layer
 	const applyFor = (idx: number, animate: boolean) => {
 		const { offsets, thumbBasePx, mainW: w, mainH } = geometry.current;
 		const h0 = thumbBasePx / THUMB_ASPECT; // height of the biggest thumbnail (for bottom alignment)
@@ -85,7 +87,7 @@ export default function GalleryCoverflow({
 
 			if (a === 0) {
 				outerVars = { width: w, height: mainH, x: 0, y: 0, zIndex: 20, filter: "brightness(100%)", opacity: 1 };
-			} else if (a <= MAX_SIDE) {
+			} else if (a <= GALLERY_MAX_SIDE) {
 				const tw = thumbBasePx * (1 - (a - 1) * 0.125);
 				const th = tw / THUMB_ASPECT;
 				outerVars = {
@@ -99,7 +101,7 @@ export default function GalleryCoverflow({
 				};
 				rot = -sign * (a === 1 ? 25 : 30);
 			} else {
-				outerVars = { width: 0, height: 0, x: sign * (offsets[MAX_SIDE - 1] ?? 0) * 1.4, opacity: 0 };
+				outerVars = { width: 0, height: 0, x: sign * (offsets[GALLERY_MAX_SIDE - 1] ?? 0) * 1.4, opacity: 0 };
 			}
 
 			// perspective is LOCAL to each photo (from its own center), exactly like perspective(100px) in the static version
@@ -129,29 +131,29 @@ export default function GalleryCoverflow({
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [total]);
 
-	// NEW — intro "fan reveal": the thumbnails come out from behind the main photo, nearest first.
+	// Intro "fan reveal": the thumbnails come out from behind the main photo, nearest first.
 	// Must stay BELOW the useLayoutEffect above: it needs the final positions already set.
 	// It only animates the INNER layer, so it never fights the outer layer (position / size).
 	useGSAP(() => {
-		const idx = current;
-		const left: HTMLDivElement[] = [];  // far → near (same order as your .fan-left in the DOM)
-		const right: HTMLDivElement[] = []; // near → far (same order as your .fan-right)
-		for (let a = MAX_SIDE; a >= 1; a--) { const el = innerRefs.current[idx - a]; if (el) left.push(el); }
-		for (let a = 1; a <= MAX_SIDE; a++) { const el = innerRefs.current[idx + a]; if (el) right.push(el); }
-
-		const common = { rotationY: 0, scale: 0.1, opacity: 0, duration: 0.7, ease: "circ.in" };
-		gsap.from(left, { ...common, x: (i) => (left.length - i) * 10, stagger: { each: 0.08, from: "end" } });
-		gsap.from(right, { ...common, x: (i) => -(i + 1) * 10, stagger: 0.08 });
-		// eslint-disable-next-line react-hooks/exhaustive-deps
+		const reveal = () => {
+			revealFanIntro(innerRefs.current, current);
+			gsap.from(nameRef.current, { y: 12, opacity: 0, duration: 1, ease: "power3.out", delay: 1.4 });
+		};
+		const img = mainImgRef.current;
+		if (!img || img.complete) { reveal(); return; }
+		img.addEventListener("load", reveal, { once: true });
+		return () => img.removeEventListener("load", reveal);
 	}, [total]);
 
 	const move = (dir: 1 | -1) => {
-		setCurrent((c) => {
-			const next = Math.max(0, Math.min(total - 1, c + dir));
-			if (next !== c) applyFor(next, true);
-			currentRef.current = next;
-			return next;
-		});
+		if (movingRef.current) return; // ignore taps/keys faster than the transition can settle — rapid-fire caused a visible glitch on mobile Safari
+		const next = Math.max(0, Math.min(total - 1, currentRef.current + dir));
+		if (next === currentRef.current) return;
+		movingRef.current = true;
+		applyFor(next, true);
+		currentRef.current = next;
+		setCurrent(next);
+		setTimeout(() => { movingRef.current = false; }, 620);
 	};
 
 	useSwipeNavigation(stageRef, move, total, 70);
@@ -177,27 +179,39 @@ export default function GalleryCoverflow({
 	return (
 		<div
 			ref={stageRef}
-			className="relative w-full"
-			style={{ height: MAIN_HEIGHT_CSS }} // CHANGED — removed perspective / perspectiveOrigin (it's now per photo)
+			tabIndex={0}
+			role="group"
+			aria-label={`${name}'s photos — use the arrow keys to browse`}
+			className="relative w-full touch-pan-y active:cursor-grabbing focus:outline-none focus-visible:outline-2 focus-visible:outline-white focus-visible:-outline-offset-2"
+			style={{ height: MAIN_HEIGHT_CSS }}
 		>
 			{photos.map((photo, i) => {
 				const isMain = i === current;
 				const src = isMain
 					? urlFor(photo).width(900).height(1222).url()
-					: urlFor(photo).width(125).height(213).url();
-
+					: urlFor(photo).width(350).height(596).url();
 				return (
 					<div
 						key={photo._key ?? i} ref={(el) => { if (el) itemRefs.current[i] = el; }}
 						className="absolute left-1/2 top-1/2">
 						<div ref={(el) => { if (el) innerRefs.current[i] = el; }} className="relative w-full h-full">
-							<Image src={src} alt="" fill sizes="500px" className="object-contain" />
+							<Image ref={isMain ? mainImgRef : undefined} src={src} alt={`${name} — photo ${i + 1} of ${total}`} fill sizes="500px" draggable={false} className="object-contain" />
 						</div>
 					</div>
 				);
 			})}
-
-
+			{Array.from({ length: GALLERY_MAX_SIDE }, (_, k) => k + 1).flatMap((d) =>
+				[current - d, current + d]
+					.filter((i) => i >= 0 && i < total)
+					.map((i) => (
+						<div
+							key={`preload-${photos[i]._key ?? i}`}
+							className="absolute w-px h-px opacity-0 pointer-events-none overflow-hidden"
+							aria-hidden="true">
+							<Image src={urlFor(photos[i]).width(900).height(1222).url()} alt="" fill sizes="500px" />
+						</div>
+					))
+			)}
 			<div className="absolute inset-x-0 bottom-0 h-1/4 bg-linear-to-t via-vvook-black/65 from-vvook-black to-transparent pointer-events-none z-25"
 				style={{ bottom: "-2%" }}/>
 				<div
@@ -205,22 +219,37 @@ export default function GalleryCoverflow({
 					style={{ width: mainW, height: "33%", transform: "translateX(-50%)" }}
 				>
 					<div className="absolute bottom-4 inset-x-0 flex items-center justify-center gap-2">
-						<h1 className="font-menu text-[clamp(18px,10.59px+0.490vw,21px)] text-white">{name}</h1>
+						<h1 ref={nameRef} className="font-menu text-[clamp(18px,10.59px+0.490vw,21px)] text-white">{name}</h1>
 						<p className="absolute top-full left-0 font-menu text-[12px] text-vvook-yellow">
 							{`${String(current + 1).padStart(2, "0")}/${String(total).padStart(2, "0")}`}
 						</p>
-						{instagram && (
-							<a
-								href={instagram}
-								target="_blank"
-								rel="noopener noreferrer"
-								className="absolute top-full right-0 pointer-events-auto">
-								<InstagramIcon color="text-white" />
-							</a>
-						)}
+						<a
+							href={instagram || VVOOK_INSTAGRAM_URL}
+							target="_blank"
+							rel="noopener noreferrer"
+							aria-label={instagram ? `${name}'s Instagram` : "Vvook Management's Instagram"}
+							className="absolute top-full right-0 pointer-events-auto">
+							<InstagramIcon color="text-white" />
+						</a>
 					</div>
 				</div>
 
+			<button
+				onClick={() => move(-1)}
+				disabled={current === 0}
+				aria-label="Previous photo"
+				className="absolute left-gutter top-1/2 -translate-y-1/2 z-30 pointer-events-auto disabled:opacity-20 opacity-60 hover:opacity-100 transition-opacity"
+			>
+				<ChevronIcon direction="left" color="text-white" />
+			</button>
+			<button
+				onClick={() => move(1)}
+				disabled={current === total - 1}
+				aria-label="Next photo"
+				className="absolute right-gutter top-1/2 -translate-y-1/2 z-30 pointer-events-auto disabled:opacity-20 opacity-60 hover:opacity-100 transition-opacity"
+			>
+				<ChevronIcon direction="right" color="text-white" />
+			</button>
 		</div>
 	);
 }

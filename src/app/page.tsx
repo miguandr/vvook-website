@@ -16,6 +16,8 @@ export const viewport: Viewport = {
 	themeColor: "#faff00",
 };
 
+export const revalidate = 60;
+
 export default async function Home() {
 	const talents = (await getHomepageTalents()).filter(hasPhoto);
 	const desktopColumns = pickColumnCount(talents.length, 4);
@@ -24,7 +26,7 @@ export default async function Home() {
 	const [d1, d2, d3, d4] = distribute(talents, 4);
 
 	const Photo = ({ talent, priority }: { talent: (typeof talents)[number]; priority?: boolean }) => (
-		<Link href={`/${talent.slug?.current ?? "#"}`}>
+		<Link href={`/${talent.slug?.current ?? "#"}`} scroll={false}>
 			<div className="group relative mb-4 overflow-hidden card-reveal opacity-0 translate-y-10">
 				<Image
 					src={urlFor(talent.mainPhoto).width(800).height(1060).url()}
@@ -48,6 +50,7 @@ export default async function Home() {
 
   return (
       <main className="bg-vvook-yellow text-vvook-black min-h-screen pt-24 md:pt-43 lg:pt-62">
+		<h1 className="sr-only">Vvook Management — Berlin-based model agency</h1>
 		<CardReveal />
 		{/* Mobile: 2 columns */}
 		<div className="grid grid-cols-2 gap-4 md:hidden">

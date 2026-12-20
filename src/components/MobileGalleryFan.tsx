@@ -6,9 +6,10 @@ import gsap from "gsap";
 import Image from "next/image";
 import { urlFor } from "@/sanity/lib/image";
 import InstagramIcon from "@/components/InstagramIcon";
+import { VVOOK_INSTAGRAM_URL } from "@/lib/site";
+import ChevronIcon from "@/components/ChevronIcon";
 import { useSwipeNavigation } from "@/hooks/useSwipeNavigation";
-
-type SanityImage = Parameters<typeof urlFor>[0] & { _key?: string };
+import { type SanityImage, GALLERY_MAX_SIDE, revealFanIntro } from "@/lib/gallery";
 
 const THUMB_WIDTHS = [56, 44, 36, 28, 22, 16]; // px — matches w-14..w-4
 const THUMB_ASPECT = 150 / 250; // matches old thumbnail crop
@@ -18,15 +19,14 @@ const CENTER_GAP = 24;
 const THUMB_OVERLAP = 4; // px — matches -ml-1
 const FAN_PERSPECTIVE = 40;
 const MAIN_ASPECT = 402 / 679; // matches old mobile main photo crop
-const MAX_SIDE = 5;
 const TABLET_BREAKPOINT = 768;
-const TABLET_MAIN_ASPECT = 900 / 1222; // el crop viejo de tablet (más cuadrado)
-const TABLET_MAX_HEIGHT = 700; // tope de alto en tablet, equivalente al clamp de desktop
-const TABLET_THUMB_WIDTHS = [78, 62, 50, 39, 31, 22]; // ~1.4x más grande
-const TABLET_CENTER_GAP = 50; // más ancho que el CENTER_GAP de mobile (24)
-const TABLET_FAN_TOP_GAP = 56; // foto principal → abanico, en tablet
+const TABLET_MAIN_ASPECT = 900 / 1222; // the old tablet crop (more square)
+const TABLET_MAX_HEIGHT = 700; // tablet height ceiling, equivalent to desktop's clamp
+const TABLET_THUMB_WIDTHS = [78, 62, 50, 39, 31, 22]; // ~1.4x bigger
+const TABLET_CENTER_GAP = 50; // wider than mobile's CENTER_GAP (24)
+const TABLET_FAN_TOP_GAP = 56; // main photo → fan, on tablet
 const STAGE_BOTTOM_PAD = 8;
-const TABLET_STAGE_BOTTOM_PAD = 40; // abanico → measurements, en tablet
+const TABLET_STAGE_BOTTOM_PAD = 40; // fan → measurements, on tablet
 
 function mainPhotoUrl(photo: SanityImage, tablet: boolean) {
 	return tablet
@@ -55,10 +55,15 @@ export default function MobileGalleryFan({
 }) {
 	const [current, setCurrent] = useState(initialIndex);
 	const currentRef = useRef(initialIndex);
+	const movingRef = useRef(false);
 	const stageRef = useRef<HTMLDivElement>(null);
 	const outerRefs = useRef<Record<number, HTMLDivElement>>({});
 	const innerRefs = useRef<Record<number, HTMLDivElement>>({});
 	const geometry = useRef({ stageW: 0, mainW: 0, mainH: 0, fanY: 0 });
+	const nameRef = useRef<HTMLHeadingElement>(null);
+	const instaRef = useRef<HTMLAnchorElement>(null);
+	const mainImgRef = useRef<HTMLImageElement>(null);
+	const counterRef = useRef<HTMLParagraphElement>(null);
 	const total = photos.length;
 	const [stageH, setStageH] = useState(0);
 	const [mainH, setMainH] = useState(0);
@@ -71,10 +76,10 @@ export default function MobileGalleryFan({
 
 		let mainW: number, mainH: number;
 		if (tablet) {
-			mainH = Math.min(window.innerHeight * 0.7, TABLET_MAX_HEIGHT); // el alto manda, como en desktop
+			mainH = Math.min(window.innerHeight * 0.7, TABLET_MAX_HEIGHT); // height drives it, like on desktop
 			mainW = mainH * TABLET_MAIN_ASPECT;
 		} else {
-			mainW = stageW; // mobile sigue igual, el ancho manda
+			mainW = stageW; // mobile stays the same, width drives it
 			mainH = mainW / MAIN_ASPECT;
 		}
 
@@ -106,7 +111,7 @@ export default function MobileGalleryFan({
 
 			if (a === 0) {
 				outerVars = { width: mainW, height: mainH, x: 0, y: 0, zIndex: 20, filter: "brightness(100%)", opacity: 1 };
-			} else if (a <= MAX_SIDE) {
+			} else if (a <= GALLERY_MAX_SIDE) {
 				const widths = tablet ? TABLET_THUMB_WIDTHS : THUMB_WIDTHS;
 				const tw = widths[a - 1];
 				const th = tw / THUMB_ASPECT;
@@ -133,8 +138,8 @@ export default function MobileGalleryFan({
 			} else if (animate) {
 				const t = { duration: 0.2, ease: "power2.out", overwrite: "auto" as const };
 				const { width, height, ...positionVars } = outerVars;
-				gsap.set(outer, { width, height }); // tamaño de golpe
-				gsap.to(outer, { ...positionVars, xPercent: -50, ...t }); // solo la posición anima
+				gsap.set(outer, { width, height }); // size snaps instantly
+				gsap.to(outer, { ...positionVars, xPercent: -50, ...t }); // only position animates
 				gsap.to(inner, { ...innerVars, ...t });
 			} else {
 				gsap.set(outer, { ...outerVars, xPercent: -50 });
@@ -152,33 +157,45 @@ export default function MobileGalleryFan({
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [total]);
 
-		// reveal de entrada: el abanico "aparece" desde atrás de la principal, la más cercana primero
+		// intro reveal: the fan "appears" from behind the main photo, nearest first
 	useGSAP(() => {
-		const idx = current;
-		const left: HTMLDivElement[] = [];
-		const right: HTMLDivElement[] = [];
-		for (let a = MAX_SIDE; a >= 1; a--) { const el = innerRefs.current[idx - a]; if (el) left.push(el); }
-		for (let a = 1; a <= MAX_SIDE; a++) { const el = innerRefs.current[idx + a]; if (el) right.push(el); }
+		const reveal = () => {
+			revealFanIntro(innerRefs.current, current, 0.2);
 
-		const common = { rotationY: 0, scale: 0.1, opacity: 0, duration: 0.7, ease: "circ.in" };
-		gsap.from(left, { ...common, x: (i) => (left.length - i) * 10, stagger: { each: 0.08, from: "end" } });
-		gsap.from(right, { ...common, x: (i) => -(i + 1) * 10, stagger: 0.08 });
+			const credits = [nameRef.current, instaRef.current].filter(Boolean) as HTMLElement[];
+			gsap.from(credits, { y: 12, opacity: 0, duration: 1, ease: "power3.out", delay: 0.6 });
+
+			gsap.from(counterRef.current, { opacity: 0, duration: 1.4, ease: "sine.out", delay: 1.4 });
+		};
+		const img = mainImgRef.current;
+		if (!img || img.complete) { reveal(); return; }
+		img.addEventListener("load", reveal, { once: true });
+		return () => img.removeEventListener("load", reveal);
 	}, [total]);
 
 
 	const move = (dir: 1 | -1) => {
-		setCurrent((c) => {
-			const next = Math.max(0, Math.min(total - 1, c + dir));
-			if (next !== c) applyFor(next, true);
-			currentRef.current = next;
-			return next;
-		});
+		if (movingRef.current) return; // ignore taps/keys faster than the transition can settle — rapid-fire caused a visible glitch on mobile Safari
+		const next = Math.max(0, Math.min(total - 1, currentRef.current + dir));
+		if (next === currentRef.current) return;
+		movingRef.current = true;
+		applyFor(next, true);
+		currentRef.current = next;
+		setCurrent(next);
+		setTimeout(() => { movingRef.current = false; }, 220);
 	};
 
 	useSwipeNavigation(stageRef, move, total, isTablet ? 70 : 40);
 
 	return (
-		<div ref={stageRef} className="relative w-full" style={{ height: stageH }}>
+		<div
+			ref={stageRef}
+			tabIndex={0}
+			role="group"
+			aria-label={`${name}'s photos — use the arrow keys to browse`}
+			className="relative w-full touch-pan-y active:cursor-grabbing focus:outline-none focus-visible:outline-2 focus-visible:outline-white focus-visible:-outline-offset-2"
+			style={{ height: stageH }}
+		>
 			<div className="absolute inset-0 overflow-hidden opacity-0 pointer-events-none" aria-hidden>
 				{photos.map((photo, i) => {
 					if (i === current) return null;
@@ -205,10 +222,12 @@ export default function MobileGalleryFan({
 					<div key={photo._key ?? i} ref={(el) => { if (el) outerRefs.current[i] = el; }} className="absolute left-1/2 top-0">
 						<div ref={(el) => { if (el) innerRefs.current[i] = el; }} className="relative w-full h-full">
 							<Image
+								ref={isMain ? mainImgRef : undefined}
 								src={src}
-								alt=""
+								alt={`${name} — photo ${i + 1} of ${total}`}
 								fill
 								sizes={isMain ? "100vw" : "60px"}
+								draggable={false}
 								className="object-contain"
 							/>
 						</div>
@@ -223,19 +242,20 @@ export default function MobileGalleryFan({
 				className="absolute inset-x-0 flex items-center justify-center gap-2 pointer-events-none z-30"
 				style={{ top: mainH - 36 }}
 			>
-				<h1 className="font-menu text-[20px] text-white uppercase">{name}</h1>
-				{instagram && (
-					<a
-						href={instagram}
-						target="_blank"
-						rel="noopener noreferrer"
-						className="pointer-events-auto">
-						<InstagramIcon color="text-white" />
-					</a>
-				)}
+				<h1 ref={nameRef} className="font-menu text-[20px] text-white uppercase">{name}</h1>
+				<a
+					ref={instaRef}
+					href={instagram || VVOOK_INSTAGRAM_URL}
+					target="_blank"
+					rel="noopener noreferrer"
+					aria-label={instagram ? `${name}'s Instagram` : "Vvook Management's Instagram"}
+					className="pointer-events-auto">
+					<InstagramIcon color="text-white" />
+				</a>
 			</div>
 
 			<p
+				ref={counterRef}
 				className="absolute left-1/2 -translate-x-1/2 -translate-y-1/2 font-menu text-[12px] text-vvook-yellow"
 				style={{
 					top: mainH
@@ -245,6 +265,25 @@ export default function MobileGalleryFan({
 			>
 				{`${String(current + 1).padStart(2, "0")}/${String(total).padStart(2, "0")}`}
 			</p>
+
+			<button
+				onClick={() => move(-1)}
+				disabled={current === 0}
+				aria-label="Previous photo"
+				className="absolute left-gutter -translate-y-1/2 z-30 pointer-events-auto disabled:opacity-20 opacity-60"
+				style={{ top: mainH / 2 }}
+			>
+				<ChevronIcon direction="left" color="text-white" />
+			</button>
+			<button
+				onClick={() => move(1)}
+				disabled={current === total - 1}
+				aria-label="Next photo"
+				className="absolute right-gutter -translate-y-1/2 z-30 pointer-events-auto disabled:opacity-20 opacity-60"
+				style={{ top: mainH / 2 }}
+			>
+				<ChevronIcon direction="right" color="text-white" />
+			</button>
 		</div>
 	);
 }
