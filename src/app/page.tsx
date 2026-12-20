@@ -26,7 +26,7 @@ export default async function Home() {
 	const [d1, d2, d3, d4] = distribute(talents, 4);
 
 	const Photo = ({ talent, priority }: { talent: (typeof talents)[number]; priority?: boolean }) => (
-		<Link href={`/${talent.slug?.current ?? "#"}`}>
+		<Link href={`/${talent.slug?.current ?? "#"}`} scroll={false}>
 			<div className="group relative mb-4 overflow-hidden card-reveal opacity-0 translate-y-10">
 				<Image
 					src={urlFor(talent.mainPhoto).width(800).height(1060).url()}

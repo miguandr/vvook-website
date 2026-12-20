@@ -8,6 +8,7 @@ gsap.registerPlugin(ScrollToPlugin);
 
 export default function ScrollToBottom() {
 	useEffect(() => {
+		window.scrollTo(0, 0);
 		const id = setTimeout(() => {
 			gsap.to(window, {
 				scrollTo: { y: document.body.scrollHeight },
