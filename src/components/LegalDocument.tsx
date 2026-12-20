@@ -96,19 +96,23 @@ export default function LegalDocument({ meta, sections }: { meta: LegalMeta; sec
 			<p className="font-mono uppercase text-step-menu text-vvook-grey mt-2 px-gutter">{meta.version[locale]}</p>
 
 			{/* Sections */}
-			<div className="flex flex-col gap-12 gap-x-gutter mt-12 pb-16">
+			<div className="flex flex-col gap-10 gap-x-gutter mt-12 pb-16">
 				{sections.map((section) => (
 					<div
 						key={section.id}
 						ref={(el) => { if (el) sectionRefs.current[section.id] = el; }}
 						className="legal-section max-w-terms-content flex flex-col gap-2 px-gutter"
 					>
-						<h2 className="font-mono uppercase text-step-1 text-vvook-grey">
-							§{section.number} {section.title[locale]}
+						<h2 className="font-mono uppercase text-step-0 text-vvook-grey">
+							{section.title[locale].map((line, i) => (
+								<span key={i} className="block">
+									{i === 0 && !section.plain ? `§${section.number} ${line}` : line}
+								</span>
+							))}
 						</h2>
 						{section.clauses.map((clause, i) => (
-							<p key={i} className="font-mono normal-case text-step-0 text-white leading-normal">
-								<span className="text-vvook-grey">({i + 1})</span> {clause[locale]}
+							<p key={i} className="font-mono normal-case text-step-0 text-white leading-normal whitespace-pre-line">
+								{!section.plain && <span className="text-vvook-grey">({i + 1})</span>} {clause[locale]}
 							</p>
 						))}
 					</div>

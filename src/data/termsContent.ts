@@ -19,7 +19,7 @@ export const termsSections: LegalSection[] = [
 	{
 		id: "general",
 		number: 1,
-		title: { en: "General", de: "Allgemeines" },
+		title: { en: ["General"], de: ["Allgemeines"] },
 		clauses: [
 			{
 				en: "The following general terms and conditions are binding for all contracts between Vvook Management, owned by Boris Kralj, and its commercial customers. This applies not only to current contracts but also to all future business relationships between customers and Vvook Management, even if no explicit agreement to this effect has been made. However, please note that the agency has the right to change its terms and conditions at any time. In this case, new contracts will be concluded exclusively under the application of the updated conditions. Deviations require a binding agreement between both parties.",
@@ -30,7 +30,7 @@ export const termsSections: LegalSection[] = [
 	{
 		id: "contract",
 		number: 2,
-		title: { en: "Conclusion of Contract", de: "Vertragsabschluss" },
+		title: { en: ["Conclusion of Contract"], de: ["Vertragsabschluss"] },
 		clauses: [
 			{
 				en: "The agency and the customer conclude an order confirmation that specifies the details of an order. Valid are only performance and price information explicitly offered in writing by Vvook Management. The customer can accept an offer from Vvook Management by signing and submitting the corresponding documents in writing.",
@@ -45,7 +45,7 @@ export const termsSections: LegalSection[] = [
 	{
 		id: "fees",
 		number: 3,
-		title: { en: "Fees", de: "Honorar" },
+		title: { en: ["Fees"], de: ["Honorar"] },
 		clauses: [
 			{
 				en: "The model/talent fee includes both the daily fee and the compensation for usage rights according to §4. All model fees are subject to the applicable legal value-added tax.",
@@ -68,7 +68,7 @@ export const termsSections: LegalSection[] = [
 	{
 		id: "usage-rights",
 		number: 4,
-		title: { en: "Usage Rights/Buyouts", de: "Nutzungsrechte/Buyouts" },
+		title: { en: ["Usage Rights/Buyouts"], de: ["Nutzungsrechte/Buyouts"] },
 		clauses: [
 			{
 				en: "Unless expressly agreed otherwise, the agreed model/talent fee includes usage rights to the photographs exclusively for the specified customer for a period of one year from the date of actual use and publication. This must be done no later than three months after the photographs are created. It is important to note that the customer is also responsible for obtaining the necessary rights to the photographer’s copyright.",
@@ -83,7 +83,7 @@ export const termsSections: LegalSection[] = [
 	{
 		id: "working-hours",
 		number: 5,
-		title: { en: "Working Hours", de: "Arbeitszeit" },
+		title: { en: ["Working Hours"], de: ["Arbeitszeit"] },
 		clauses: [
 			{
 				en: "A full-day booking is limited to a maximum of 9 hours (including a one-hour break) from the model’s/talent´s arrival on the set or location. Half-day bookings or starting work after 6:00 PM, or in the evening or early morning hours, require prior agreement with the agency.",
@@ -98,7 +98,7 @@ export const termsSections: LegalSection[] = [
 	{
 		id: "travel-expenses",
 		number: 6,
-		title: { en: "Travel Expenses", de: "Reisekosten" },
+		title: { en: ["Travel Expenses"], de: ["Reisekosten"] },
 		clauses: [
 			{
 				en: "Travel to and from locations within the city, which takes no longer than one hour, is not separately compensated.",
@@ -117,7 +117,7 @@ export const termsSections: LegalSection[] = [
 	{
 		id: "complaints",
 		number: 7,
-		title: { en: "Complaints", de: "Beanstandung" },
+		title: { en: ["Complaints"], de: ["Beanstandung"] },
 		clauses: [
 			{
 				en: "In the event of complaints, the customer is obliged to inform the agency immediately and provide detailed reasons for the complaint. In the case of valid complaints substantiated by the customer, all payment obligations for this model, including the reimbursement of travel expenses, are waived.",
@@ -136,7 +136,7 @@ export const termsSections: LegalSection[] = [
 	{
 		id: "final-provisions",
 		number: 8,
-		title: { en: "Final Provisions", de: "Schlussbestimmungen" },
+		title: { en: ["Final Provisions"], de: ["Schlussbestimmungen"] },
 		clauses: [
 			{
 				en: "These booking conditions are subject to German law. The place of performance for all obligations related to usage rights from the booking is the registered office of the respective intermediary agency.",
