@@ -6,6 +6,7 @@ import gsap from "gsap";
 import Image from "next/image";
 import { urlFor } from "@/sanity/lib/image";
 import InstagramIcon from "@/components/InstagramIcon";
+import { VVOOK_INSTAGRAM_URL } from "@/lib/site";
 import ChevronIcon from "@/components/ChevronIcon";
 import { useSwipeNavigation } from "@/hooks/useSwipeNavigation";
 import { type SanityImage, GALLERY_MAX_SIDE, revealFanIntro } from "@/lib/gallery";
@@ -61,6 +62,7 @@ export default function MobileGalleryFan({
 	const geometry = useRef({ stageW: 0, mainW: 0, mainH: 0, fanY: 0 });
 	const nameRef = useRef<HTMLHeadingElement>(null);
 	const instaRef = useRef<HTMLAnchorElement>(null);
+	const mainImgRef = useRef<HTMLImageElement>(null);
 	const counterRef = useRef<HTMLParagraphElement>(null);
 	const total = photos.length;
 	const [stageH, setStageH] = useState(0);
@@ -157,12 +159,18 @@ export default function MobileGalleryFan({
 
 		// intro reveal: the fan "appears" from behind the main photo, nearest first
 	useGSAP(() => {
-		revealFanIntro(innerRefs.current, current, 0.2);
+		const reveal = () => {
+			revealFanIntro(innerRefs.current, current, 0.2);
 
-		const credits = [nameRef.current, instaRef.current].filter(Boolean) as HTMLElement[];
-		gsap.from(credits, { y: 12, opacity: 0, duration: 1, ease: "power3.out", delay: 0.6 });
+			const credits = [nameRef.current, instaRef.current].filter(Boolean) as HTMLElement[];
+			gsap.from(credits, { y: 12, opacity: 0, duration: 1, ease: "power3.out", delay: 0.6 });
 
-		gsap.from(counterRef.current, { opacity: 0, duration: 1.4, ease: "sine.out", delay: 1.4 });
+			gsap.from(counterRef.current, { opacity: 0, duration: 1.4, ease: "sine.out", delay: 1.4 });
+		};
+		const img = mainImgRef.current;
+		if (!img || img.complete) { reveal(); return; }
+		img.addEventListener("load", reveal, { once: true });
+		return () => img.removeEventListener("load", reveal);
 	}, [total]);
 
 
@@ -214,6 +222,7 @@ export default function MobileGalleryFan({
 					<div key={photo._key ?? i} ref={(el) => { if (el) outerRefs.current[i] = el; }} className="absolute left-1/2 top-0">
 						<div ref={(el) => { if (el) innerRefs.current[i] = el; }} className="relative w-full h-full">
 							<Image
+								ref={isMain ? mainImgRef : undefined}
 								src={src}
 								alt={`${name} — photo ${i + 1} of ${total}`}
 								fill
@@ -234,17 +243,15 @@ export default function MobileGalleryFan({
 				style={{ top: mainH - 36 }}
 			>
 				<h1 ref={nameRef} className="font-menu text-[20px] text-white uppercase">{name}</h1>
-				{instagram && (
-					<a
-						ref={instaRef}
-						href={instagram}
-						target="_blank"
-						rel="noopener noreferrer"
-						aria-label={`${name}'s Instagram`}
-						className="pointer-events-auto">
-						<InstagramIcon color="text-white" />
-					</a>
-				)}
+				<a
+					ref={instaRef}
+					href={instagram || VVOOK_INSTAGRAM_URL}
+					target="_blank"
+					rel="noopener noreferrer"
+					aria-label={instagram ? `${name}'s Instagram` : "Vvook Management's Instagram"}
+					className="pointer-events-auto">
+					<InstagramIcon color="text-white" />
+				</a>
 			</div>
 
 			<p

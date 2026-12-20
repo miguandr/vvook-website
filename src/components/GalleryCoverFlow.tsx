@@ -9,6 +9,7 @@ import ChevronIcon from "@/components/ChevronIcon";
 import { urlFor } from "@/sanity/lib/image";
 import { useSwipeNavigation } from "@/hooks/useSwipeNavigation";
 import { type SanityImage, GALLERY_MAX_SIDE, revealFanIntro } from "@/lib/gallery";
+import { VVOOK_INSTAGRAM_URL } from "@/lib/site";
 
 const THUMB_BASE_CSS = "clamp(60px, 40px + 7.5vw, 162px)";
 const OVERLAP_CSS = "clamp(-36px, -63.6px + 4.8vw, -10px)";
@@ -47,6 +48,7 @@ export default function GalleryCoverflow({
 	const innerRefs = useRef<Record<number, HTMLDivElement>>({});  // INNER layer: perspective + rotation
 	const geometry = useRef({ offsets: [] as number[], thumbBasePx: 0, mainW: 0, mainH: 0 });
 	const nameRef = useRef<HTMLHeadingElement>(null);
+	const mainImgRef = useRef<HTMLImageElement>(null);
 	const total = photos.length;
 
 	const computeGeometry = () => {
@@ -133,8 +135,14 @@ export default function GalleryCoverflow({
 	// Must stay BELOW the useLayoutEffect above: it needs the final positions already set.
 	// It only animates the INNER layer, so it never fights the outer layer (position / size).
 	useGSAP(() => {
-		revealFanIntro(innerRefs.current, current);
-		gsap.from(nameRef.current, { y: 12, opacity: 0, duration: 1, ease: "power3.out", delay: 1.4 });
+		const reveal = () => {
+			revealFanIntro(innerRefs.current, current);
+			gsap.from(nameRef.current, { y: 12, opacity: 0, duration: 1, ease: "power3.out", delay: 1.4 });
+		};
+		const img = mainImgRef.current;
+		if (!img || img.complete) { reveal(); return; }
+		img.addEventListener("load", reveal, { once: true });
+		return () => img.removeEventListener("load", reveal);
 	}, [total]);
 
 	const move = (dir: 1 | -1) => {
@@ -182,19 +190,28 @@ export default function GalleryCoverflow({
 				const src = isMain
 					? urlFor(photo).width(900).height(1222).url()
 					: urlFor(photo).width(350).height(596).url();
-
 				return (
 					<div
 						key={photo._key ?? i} ref={(el) => { if (el) itemRefs.current[i] = el; }}
 						className="absolute left-1/2 top-1/2">
 						<div ref={(el) => { if (el) innerRefs.current[i] = el; }} className="relative w-full h-full">
-							<Image src={src} alt={`${name} — photo ${i + 1} of ${total}`} fill sizes="500px" draggable={false} className="object-contain" />
+							<Image ref={isMain ? mainImgRef : undefined} src={src} alt={`${name} — photo ${i + 1} of ${total}`} fill sizes="500px" draggable={false} className="object-contain" />
 						</div>
 					</div>
 				);
 			})}
-
-
+			{Array.from({ length: GALLERY_MAX_SIDE }, (_, k) => k + 1).flatMap((d) =>
+				[current - d, current + d]
+					.filter((i) => i >= 0 && i < total)
+					.map((i) => (
+						<div
+							key={`preload-${photos[i]._key ?? i}`}
+							className="absolute w-px h-px opacity-0 pointer-events-none overflow-hidden"
+							aria-hidden="true">
+							<Image src={urlFor(photos[i]).width(900).height(1222).url()} alt="" fill sizes="500px" />
+						</div>
+					))
+			)}
 			<div className="absolute inset-x-0 bottom-0 h-1/4 bg-linear-to-t via-vvook-black/65 from-vvook-black to-transparent pointer-events-none z-25"
 				style={{ bottom: "-2%" }}/>
 				<div
@@ -206,16 +223,14 @@ export default function GalleryCoverflow({
 						<p className="absolute top-full left-0 font-menu text-[12px] text-vvook-yellow">
 							{`${String(current + 1).padStart(2, "0")}/${String(total).padStart(2, "0")}`}
 						</p>
-						{instagram && (
-							<a
-								href={instagram}
-								target="_blank"
-								rel="noopener noreferrer"
-								aria-label={`${name}'s Instagram`}
-								className="absolute top-full right-0 pointer-events-auto">
-								<InstagramIcon color="text-white" />
-							</a>
-						)}
+						<a
+							href={instagram || VVOOK_INSTAGRAM_URL}
+							target="_blank"
+							rel="noopener noreferrer"
+							aria-label={instagram ? `${name}'s Instagram` : "Vvook Management's Instagram"}
+							className="absolute top-full right-0 pointer-events-auto">
+							<InstagramIcon color="text-white" />
+						</a>
 					</div>
 				</div>
 
