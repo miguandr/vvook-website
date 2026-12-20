@@ -70,7 +70,7 @@ export default function GalleryCoverflow({
 	};
 
 	// Position/size live on the outer layer, rotation on the inner layer
-	const applyFor = (idx: number, animate: boolean) => {
+	const applyFor = (idx: number, animate: boolean, hideThumbs = false) => {
 		const { offsets, thumbBasePx, mainW: w, mainH } = geometry.current;
 		const h0 = thumbBasePx / THUMB_ASPECT; // height of the biggest thumbnail (for bottom alignment)
 
@@ -97,7 +97,9 @@ export default function GalleryCoverflow({
 					y: (h0 - th) / 2, // bottoms aligned, like "items-end" in the static version (use 0 to center them)
 					zIndex: 10 - (a - 1),
 					filter: `brightness(${72 - (a - 1) * 12}%)`,
-					opacity: 1,
+					// Hidden on the very first mount so the rotation reveal below can settle
+					// out of sight — otherwise it flashes fully visible, then snaps back, then replays.
+					opacity: hideThumbs ? 0 : 1,
 				};
 				rot = -sign * (a === 1 ? 25 : 30);
 			} else {
@@ -124,7 +126,7 @@ export default function GalleryCoverflow({
 		// Will be revisited when 4.4 merges this with MobileGalleryFan's geometry calc.
 		// eslint-disable-next-line react-hooks/set-state-in-effect
 		computeGeometry();
-		applyFor(currentRef.current, false);
+		applyFor(currentRef.current, false, true);
 		const onResize = () => { computeGeometry(); applyFor(currentRef.current, false); };
 		window.addEventListener("resize", onResize);
 		return () => window.removeEventListener("resize", onResize);
@@ -135,9 +137,19 @@ export default function GalleryCoverflow({
 	// Must stay BELOW the useLayoutEffect above: it needs the final positions already set.
 	// It only animates the INNER layer, so it never fights the outer layer (position / size).
 	useGSAP(() => {
+		// Rotation settles now, while the thumbnails are still invisible (hidden by applyFor
+		// above) — by the time they fade in below, there's nothing left to jump or replay.
+		revealFanIntro(innerRefs.current, current);
+
+		const thumbOuters = photos
+			.map((_, i) => i)
+			.filter((i) => i !== current && Math.abs(i - current) <= GALLERY_MAX_SIDE)
+			.map((i) => itemRefs.current[i])
+			.filter((el): el is HTMLDivElement => Boolean(el));
+
 		const reveal = () => {
-			revealFanIntro(innerRefs.current, current);
-			gsap.from(nameRef.current, { y: 12, opacity: 0, duration: 1, ease: "power3.out", delay: 1.4 });
+			gsap.to(thumbOuters, { opacity: 1, duration: 0.5, ease: "power2.out", stagger: 0.03 });
+			gsap.from(nameRef.current, { y: 12, opacity: 0, duration: 1, ease: "power3.out", delay: 0.3 });
 		};
 		const img = mainImgRef.current;
 		if (!img || img.complete) { reveal(); return; }

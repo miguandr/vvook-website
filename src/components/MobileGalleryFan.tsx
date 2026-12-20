@@ -11,22 +11,22 @@ import ChevronIcon from "@/components/ChevronIcon";
 import { useSwipeNavigation } from "@/hooks/useSwipeNavigation";
 import { type SanityImage, GALLERY_MAX_SIDE, revealFanIntro } from "@/lib/gallery";
 
-const THUMB_WIDTHS = [56, 44, 36, 28, 22, 16]; // px — matches w-14..w-4
-const THUMB_ASPECT = 150 / 250; // matches old thumbnail crop
+const THUMB_WIDTHS = [56, 44, 36, 28, 22, 16];
+const THUMB_ASPECT = 150 / 250;
 const MAX_THUMB_H = THUMB_WIDTHS[0] / THUMB_ASPECT;
 const FAN_TOP_GAP = 32;
 const CENTER_GAP = 24;
-const THUMB_OVERLAP = 4; // px — matches -ml-1
+const THUMB_OVERLAP = 4;
 const FAN_PERSPECTIVE = 40;
-const MAIN_ASPECT = 402 / 679; // matches old mobile main photo crop
+const MAIN_ASPECT = 402 / 679;
 const TABLET_BREAKPOINT = 768;
-const TABLET_MAIN_ASPECT = 900 / 1222; // the old tablet crop (more square)
-const TABLET_MAX_HEIGHT = 700; // tablet height ceiling, equivalent to desktop's clamp
-const TABLET_THUMB_WIDTHS = [78, 62, 50, 39, 31, 22]; // ~1.4x bigger
-const TABLET_CENTER_GAP = 50; // wider than mobile's CENTER_GAP (24)
-const TABLET_FAN_TOP_GAP = 56; // main photo → fan, on tablet
+const TABLET_MAIN_ASPECT = 900 / 1222;
+const TABLET_MAX_HEIGHT = 700;
+const TABLET_THUMB_WIDTHS = [78, 62, 50, 39, 31, 22];
+const TABLET_CENTER_GAP = 50;
+const TABLET_FAN_TOP_GAP = 56;
 const STAGE_BOTTOM_PAD = 8;
-const TABLET_STAGE_BOTTOM_PAD = 40; // fan → measurements, on tablet
+const TABLET_STAGE_BOTTOM_PAD = 40;
 
 function mainPhotoUrl(photo: SanityImage, tablet: boolean) {
 	return tablet
@@ -76,10 +76,10 @@ export default function MobileGalleryFan({
 
 		let mainW: number, mainH: number;
 		if (tablet) {
-			mainH = Math.min(window.innerHeight * 0.7, TABLET_MAX_HEIGHT); // height drives it, like on desktop
+			mainH = Math.min(window.innerHeight * 0.7, TABLET_MAX_HEIGHT);
 			mainW = mainH * TABLET_MAIN_ASPECT;
 		} else {
-			mainW = stageW; // mobile stays the same, width drives it
+			mainW = stageW;
 			mainH = mainW / MAIN_ASPECT;
 		}
 
@@ -93,7 +93,7 @@ export default function MobileGalleryFan({
 		setStageH(fanY + thumbH + bottomPad);
 	};
 
-	const applyFor = (idx: number, animate: boolean) => {
+	const applyFor = (idx: number, animate: boolean, hideThumbs = false) => {
 		const { stageW, mainW, mainH, fanY } = geometry.current;
 		const tablet = stageW >= TABLET_BREAKPOINT;
 
@@ -123,7 +123,7 @@ export default function MobileGalleryFan({
 					y: fanY + (tablet ? TABLET_THUMB_WIDTHS[0] / THUMB_ASPECT : MAX_THUMB_H) - th,
 					zIndex: 10 - (a - 1),
 					filter: `brightness(${85 - (a - 1) * 15}%)`,
-					opacity: 1,
+					opacity: hideThumbs ? 0 : 1,
 				};
 				rot = -sign * (a === 1 ? 25 : 30);
 			} else {
@@ -138,8 +138,8 @@ export default function MobileGalleryFan({
 			} else if (animate) {
 				const t = { duration: 0.2, ease: "power2.out", overwrite: "auto" as const };
 				const { width, height, ...positionVars } = outerVars;
-				gsap.set(outer, { width, height }); // size snaps instantly
-				gsap.to(outer, { ...positionVars, xPercent: -50, ...t }); // only position animates
+				gsap.set(outer, { width, height });
+				gsap.to(outer, { ...positionVars, xPercent: -50, ...t });
 				gsap.to(inner, { ...innerVars, ...t });
 			} else {
 				gsap.set(outer, { ...outerVars, xPercent: -50 });
@@ -150,22 +150,29 @@ export default function MobileGalleryFan({
 
 	useLayoutEffect(() => {
 		computeGeometry();
-		applyFor(currentRef.current, false);
+		applyFor(currentRef.current, false, true);
 		const onResize = () => { computeGeometry(); applyFor(currentRef.current, false); };
 		window.addEventListener("resize", onResize);
 		return () => window.removeEventListener("resize", onResize);
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [total]);
 
-		// intro reveal: the fan "appears" from behind the main photo, nearest first
 	useGSAP(() => {
+		revealFanIntro(innerRefs.current, current, 0.2);
+
+		const thumbOuters = photos
+			.map((_, i) => i)
+			.filter((i) => i !== current && Math.abs(i - current) <= GALLERY_MAX_SIDE)
+			.map((i) => outerRefs.current[i])
+			.filter((el): el is HTMLDivElement => Boolean(el));
+
 		const reveal = () => {
-			revealFanIntro(innerRefs.current, current, 0.2);
+			gsap.to(thumbOuters, { opacity: 1, duration: 0.4, ease: "power2.out", stagger: 0.03 });
 
 			const credits = [nameRef.current, instaRef.current].filter(Boolean) as HTMLElement[];
-			gsap.from(credits, { y: 12, opacity: 0, duration: 1, ease: "power3.out", delay: 0.6 });
+			gsap.from(credits, { y: 12, opacity: 0, duration: 1, ease: "power3.out", delay: 0.3 });
 
-			gsap.from(counterRef.current, { opacity: 0, duration: 1.4, ease: "sine.out", delay: 1.4 });
+			gsap.from(counterRef.current, { opacity: 0, duration: 1.4, ease: "sine.out", delay: 0.6 });
 		};
 		const img = mainImgRef.current;
 		if (!img || img.complete) { reveal(); return; }
@@ -175,7 +182,7 @@ export default function MobileGalleryFan({
 
 
 	const move = (dir: 1 | -1) => {
-		if (movingRef.current) return; // ignore taps/keys faster than the transition can settle — rapid-fire caused a visible glitch on mobile Safari
+		if (movingRef.current) return;
 		const next = Math.max(0, Math.min(total - 1, currentRef.current + dir));
 		if (next === currentRef.current) return;
 		movingRef.current = true;
