@@ -189,7 +189,7 @@ export default function AboutHeroReveal() {
 				}
 
 				if (textEl) {
-					const mobileTextDrift = { start: -80, end: 70 }; // números de mobile, ajustables a mano
+					const mobileTextDrift = { start: -80, end: 70 }; // mobile-specific values, tuned by eye
 					gsap.fromTo(textEl,
 						{ y: isMobile ? mobileTextDrift.start : scale * -95 },
 						{
@@ -199,7 +199,7 @@ export default function AboutHeroReveal() {
 								trigger: textEl,
 								start: "top 85%",
 								end: "bottom top",
-								scrub: 0.6,
+								scrub: 0.9,
 							},
 						}
 					);
@@ -240,7 +240,8 @@ export default function AboutHeroReveal() {
 					src="/Moses.jpg"
 					width={226}
 					height={302}
-					alt="..."
+					alt="Moses, Vvook Management model"
+					preload
 					className="hero-photo invisible absolute w-[min(54.22vw,264px)] h-[min(74.12vw,360px)] top-[1.48em] right-gutter
 						md:right-auto md:w-[1.81em] md:h-[2.42em] md:left-[calc(var(--spacing-gutter)+3.49em)] md:top-[0.81em]"
 				/>

@@ -24,13 +24,19 @@ export function useSwipeNavigation(
 			setTimeout(() => { locked = false; }, 500);
 		};
 		const onCancel = () => { startX = 0; }; // gesture interrupted by the browser — drop it, don't navigate
+		const onKeyDown = (e: KeyboardEvent) => {
+			if (e.key === "ArrowRight") move(1);
+			else if (e.key === "ArrowLeft") move(-1);
+		};
 		el.addEventListener("pointerdown", onDown);
 		el.addEventListener("pointerup", onUp);
 		el.addEventListener("pointercancel", onCancel);
+		el.addEventListener("keydown", onKeyDown);
 		return () => {
 			el.removeEventListener("pointerdown", onDown);
 			el.removeEventListener("pointerup", onUp);
 			el.removeEventListener("pointercancel", onCancel);
+			el.removeEventListener("keydown", onKeyDown);
 		};
 	}, [total]);
 }

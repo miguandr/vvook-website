@@ -5,6 +5,7 @@ import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import Image from "next/image";
 import InstagramIcon from "@/components/InstagramIcon";
+import ChevronIcon from "@/components/ChevronIcon";
 import { urlFor } from "@/sanity/lib/image";
 import { useSwipeNavigation } from "@/hooks/useSwipeNavigation";
 import { type SanityImage, GALLERY_MAX_SIDE, revealFanIntro } from "@/lib/gallery";
@@ -39,6 +40,7 @@ export default function GalleryCoverflow({
 }) {
 	const [current, setCurrent] = useState(initialIndex);
 	const currentRef = useRef(initialIndex);
+	const movingRef = useRef(false);
 	const [mainW, setMainW] = useState(0);
 	const stageRef = useRef<HTMLDivElement>(null);
 	const itemRefs = useRef<Record<number, HTMLDivElement>>({});   // OUTER layer: position, size, brightness
@@ -65,7 +67,7 @@ export default function GalleryCoverflow({
 		setMainW(w);
 	};
 
-	// CHANGED — position/size go to the outer layer, rotation to the inner layer
+	// Position/size live on the outer layer, rotation on the inner layer
 	const applyFor = (idx: number, animate: boolean) => {
 		const { offsets, thumbBasePx, mainW: w, mainH } = geometry.current;
 		const h0 = thumbBasePx / THUMB_ASPECT; // height of the biggest thumbnail (for bottom alignment)
@@ -127,7 +129,7 @@ export default function GalleryCoverflow({
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [total]);
 
-	// NEW — intro "fan reveal": the thumbnails come out from behind the main photo, nearest first.
+	// Intro "fan reveal": the thumbnails come out from behind the main photo, nearest first.
 	// Must stay BELOW the useLayoutEffect above: it needs the final positions already set.
 	// It only animates the INNER layer, so it never fights the outer layer (position / size).
 	useGSAP(() => {
@@ -136,11 +138,14 @@ export default function GalleryCoverflow({
 	}, [total]);
 
 	const move = (dir: 1 | -1) => {
+		if (movingRef.current) return; // ignore taps/keys faster than the transition can settle — rapid-fire caused a visible glitch on mobile Safari
 		const next = Math.max(0, Math.min(total - 1, currentRef.current + dir));
 		if (next === currentRef.current) return;
+		movingRef.current = true;
 		applyFor(next, true);
 		currentRef.current = next;
 		setCurrent(next);
+		setTimeout(() => { movingRef.current = false; }, 620);
 	};
 
 	useSwipeNavigation(stageRef, move, total, 70);
@@ -166,21 +171,24 @@ export default function GalleryCoverflow({
 	return (
 		<div
 			ref={stageRef}
-			className="relative w-full touch-pan-y active:cursor-grabbing"
-			style={{ height: MAIN_HEIGHT_CSS }} // CHANGED — removed perspective / perspectiveOrigin (it's now per photo)
+			tabIndex={0}
+			role="group"
+			aria-label={`${name}'s photos — use the arrow keys to browse`}
+			className="relative w-full touch-pan-y active:cursor-grabbing focus:outline-none focus-visible:outline-2 focus-visible:outline-white focus-visible:-outline-offset-2"
+			style={{ height: MAIN_HEIGHT_CSS }}
 		>
 			{photos.map((photo, i) => {
 				const isMain = i === current;
 				const src = isMain
 					? urlFor(photo).width(900).height(1222).url()
-					: urlFor(photo).width(125).height(213).url();
+					: urlFor(photo).width(350).height(596).url();
 
 				return (
 					<div
 						key={photo._key ?? i} ref={(el) => { if (el) itemRefs.current[i] = el; }}
 						className="absolute left-1/2 top-1/2">
 						<div ref={(el) => { if (el) innerRefs.current[i] = el; }} className="relative w-full h-full">
-							<Image src={src} alt="" fill sizes="500px" draggable={false} className="object-contain" />
+							<Image src={src} alt={`${name} — photo ${i + 1} of ${total}`} fill sizes="500px" draggable={false} className="object-contain" />
 						</div>
 					</div>
 				);
@@ -203,6 +211,7 @@ export default function GalleryCoverflow({
 								href={instagram}
 								target="_blank"
 								rel="noopener noreferrer"
+								aria-label={`${name}'s Instagram`}
 								className="absolute top-full right-0 pointer-events-auto">
 								<InstagramIcon color="text-white" />
 							</a>
@@ -210,6 +219,22 @@ export default function GalleryCoverflow({
 					</div>
 				</div>
 
+			<button
+				onClick={() => move(-1)}
+				disabled={current === 0}
+				aria-label="Previous photo"
+				className="absolute left-gutter top-1/2 -translate-y-1/2 z-30 pointer-events-auto disabled:opacity-20 opacity-60 hover:opacity-100 transition-opacity"
+			>
+				<ChevronIcon direction="left" color="text-white" />
+			</button>
+			<button
+				onClick={() => move(1)}
+				disabled={current === total - 1}
+				aria-label="Next photo"
+				className="absolute right-gutter top-1/2 -translate-y-1/2 z-30 pointer-events-auto disabled:opacity-20 opacity-60 hover:opacity-100 transition-opacity"
+			>
+				<ChevronIcon direction="right" color="text-white" />
+			</button>
 		</div>
 	);
 }

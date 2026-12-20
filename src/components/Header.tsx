@@ -14,18 +14,20 @@ function NavLink({
 	children,
 	className = "",
 	external = false,
+	active = false,
 }: {
 	href: string;
 	children: string;
 	className?: string;
 	external?: boolean;
+	active?: boolean;
 }) {
 	return external ? (
 		<a href={href} target="_blank" rel="noopener noreferrer" className={className}>
 			{children}
 		</a>
 	) : (
-		<Link href={href} className={className}>
+		<Link href={href} className={className} aria-current={active ? "page" : undefined}>
 			{children}
 		</Link>
 	);
@@ -43,10 +45,14 @@ export default function Header() {
 	const isContactPage = pathname === "/contact";
 	const isModelPage = !["/", "/about", "/contact"].includes(pathname) && !pathname.startsWith("/legal/");
 
-	const link = `font-menu whitespace-nowrap active:animate-focus-pull ${isHome ? "text-vvook-black" : "text-vvook-white"}`;
+	const link = `font-menu whitespace-nowrap active:animate-focus-pull inline-block py-1.5 ${isHome ? "text-vvook-black" : "text-vvook-white"}`;
 	const dotColor = isHome ? "bg-vvook-black" : "bg-vvook-white";
 	const logoColor = isHome ? "text-vvook-black" : "text-vvook-yellow";
 	const contactLabel = isContactPage ? "CLOSE" : "CONTACT";
+	const handleClose = () => {
+		if (window.history.length > 1) router.back();
+		else router.push("/");
+	};
 
 	const hidden = useHeaderVisibility();
 	const headerRef = useRef<HTMLElement>(null);
@@ -63,7 +69,7 @@ export default function Header() {
 			<header className="px-gutter">
 				<div className="md:hidden grid grid-cols-3 items-center">
 					<div className="flex gap-8 font-menu items-center">
-						<NavLink href="/" className={link}>MODELS</NavLink>
+						<NavLink href="/" className={link} active={isHome}>MODELS</NavLink>
 						<a
 							href="https://www.instagram.com/vvookmanagement/"
 							target="_blank"
@@ -74,16 +80,16 @@ export default function Header() {
 						</a>
 					</div>
 					<div className="w-[27.61vw] justify-self-center">
-						<Link href="/" className="block active:animate-focus-pull"><Logo color={logoColor} /></Link>
+						<Link href="/" className="block active:animate-focus-pull" aria-label="Vvook Management home"><Logo color={logoColor} /></Link>
 					</div>
 					<div className="flex gap-8 font-menu justify-self-end items-center">
-						<NavLink href="/about" className={link}>ABOUT</NavLink>
-						<NavLink href="/contact" className={link}>CONTACT</NavLink>
+						<NavLink href="/about" className={link} active={isAboutPage}>ABOUT</NavLink>
+						<NavLink href="/contact" className={link} active={isContactPage}>CONTACT</NavLink>
 					</div>
 				</div>
 				<nav className="hidden md:grid grid-cols-12 items-center py-4">
 					<div className="col-span-2 text-left">
-						<NavLink href="/" className={link}>MODELS</NavLink>
+						<NavLink href="/" className={link} active={isHome}>MODELS</NavLink>
 					</div>
 					<div className="col-span-2 text-left">
 						<NavLink href="https://www.instagram.com/vvookmanagement/" external className={link}>
@@ -96,10 +102,10 @@ export default function Header() {
 						</Link>
 					</div>
 					<div className="col-span-2 text-right">
-						<NavLink href="/about" className={link}>ABOUT</NavLink>
+						<NavLink href="/about" className={link} active={isAboutPage}>ABOUT</NavLink>
 					</div>
 					<div className="col-span-2 text-right">
-						<NavLink href="/contact" className={link}>CONTACT</NavLink>
+						<NavLink href="/contact" className={link} active={isContactPage}>CONTACT</NavLink>
 					</div>
 				</nav>
 			</header>
@@ -121,7 +127,7 @@ export default function Header() {
 						<div className="flex gap-8 font-menu items-center pointer-events-auto">
 							<div className="flex items-center">
 								<Dot color={dotColor} active={isHome} />
-								<NavLink href="/" className={link}>MODELS</NavLink>
+								<NavLink href="/" className={link} active={isHome}>MODELS</NavLink>
 							</div>
 							<a
 								href="https://www.instagram.com/vvookmanagement/"
@@ -138,14 +144,14 @@ export default function Header() {
 						<div className="flex gap-8 font-menu justify-self-end items-center pointer-events-auto">
 							<div className="flex items-center">
 								{isAboutPage && <Dot color={dotColor} active={isAboutPage} />}
-								<NavLink href="/about" className={link}>ABOUT</NavLink>
+								<NavLink href="/about" className={link} active={isAboutPage}>ABOUT</NavLink>
 							</div>
 							<div className="flex items-center min-w-[8ch] justify-end">
 								{isContactPage && <Dot color={dotColor} active={isContactPage} />}
 								{isContactPage ? (
-									<button onClick={() => router.back()} className={link}>{contactLabel}</button>
+									<button onClick={handleClose} aria-current={isContactPage ? "page" : undefined} className={link}>{contactLabel}</button>
 									) : (
-									<NavLink href="/contact" className={link}>{contactLabel}</NavLink>
+									<NavLink href="/contact" className={link} active={isContactPage}>{contactLabel}</NavLink>
 								)}
 							</div>
 						</div>
@@ -156,7 +162,7 @@ export default function Header() {
 				<nav className="hidden md:grid grid-cols-12 items-center py-4">
 					<div className="col-span-2 text-left flex items-center pointer-events-auto">
 						<Dot color={dotColor} active={isHome} />
-						<NavLink href="/" className={link}>MODELS</NavLink>
+						<NavLink href="/" className={link} active={isHome}>MODELS</NavLink>
 					</div>
 					<div className="col-span-2 text-left pointer-events-auto">
 						<NavLink href="https://www.instagram.com/vvookmanagement/" external className={link}>
@@ -168,14 +174,14 @@ export default function Header() {
 
 					<div className="col-span-2 text-right flex items-center justify-end pointer-events-auto">
 						{isAboutPage && <Dot color={dotColor} active={isAboutPage} />}
-						<NavLink href="/about" className={link}>ABOUT</NavLink>
+						<NavLink href="/about" className={link} active={isAboutPage}>ABOUT</NavLink>
 					</div>
 					<div className="col-span-2 flex items-center justify-end min-w-[8ch] pointer-events-auto">
 						{isContactPage && <Dot color={dotColor} active={isContactPage} />}
 						{isContactPage ? (
-							<button onClick={() => router.back()} className={`${link} cursor-pointer`}>{contactLabel}</button>
+							<button onClick={handleClose} aria-current={isContactPage ? "page" : undefined} className={`${link} cursor-pointer`}>{contactLabel}</button>
 						) : (
-							<NavLink href="/contact" className={link}>{contactLabel}</NavLink>
+							<NavLink href="/contact" className={link} active={isContactPage}>{contactLabel}</NavLink>
 						)}
 					</div>
 				</nav>

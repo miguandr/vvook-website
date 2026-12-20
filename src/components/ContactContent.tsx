@@ -38,7 +38,7 @@ export default function ContactContent() {
 			{/* Mobile Contact + Address + Legals */}
 			<div className="flex flex-col items-center text-center gap-8 md:gap-10 font-menu text-[14px] lg:hidden">
 				<div className="flex flex-col gap-1 items-center">
-					<p className="reveal-title text-white">Contact</p>
+					<h1 className="reveal-title text-white">Contact</h1>
 					<a href="tel:+491799921446" className="reveal-detail text-vvook-grey lg:pointer-events-none">
 						+49 179 9921446
 					</a>
@@ -83,7 +83,7 @@ export default function ContactContent() {
 			{/* Desktop: Logo / Contact + Address*/}
 			<div className="hidden flex-1 mt-20 mb-8 lg:pb-[clamp(3.00rem,-2.71rem+8.929vw,8.00rem)] lg:grid lg:grid-cols-3 lg:items-center">
 				<div className="hidden lg:flex lg:flex-col font-menu text-step-0">
-					<p className="reveal-title text-white">Contact</p>
+					<h1 className="reveal-title text-white">Contact</h1>
 					<a href="tel:+491799921446" className="reveal-detail text-vvook-grey lg:pointer-events-none">+49 179 9921446</a>
 					<a href="mailto:info@vvookmanagement.com" className="reveal-detail text-vvook-grey">info@vvookmanagement.com</a>
 				</div>

@@ -146,8 +146,20 @@ export default function AboutFounderReveal({ src, mobileSrc, className = "", mee
 		}
 		return (
 			<>
-				<Image src={mobileSrc} alt="" fill priority sizes="100vw" className="object-cover origin-[50%_85%] scale-120 md:hidden" />
-				<Image src={src} alt="" fill sizes="40vw" className="object-cover object-[center_70%] hidden md:block lg:object-bottom" />
+				<Image
+					src={mobileSrc}
+					alt=""
+					fill
+					sizes="100vw"
+					className="object-cover origin-[50%_85%] scale-120 md:hidden"
+				/>
+				<Image
+					src={src}
+					alt=""
+					fill
+					sizes="40vw"
+					className="object-cover object-[center_70%] hidden md:block lg:object-bottom"
+				/>
 			</>
 		);
 	}

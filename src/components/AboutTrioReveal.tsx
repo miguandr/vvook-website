@@ -108,7 +108,7 @@ export default function AboutTrioReveal() {
 					const pairEls = gsap.utils.toArray<HTMLElement>(".trio-pair", container).filter((el) => el.offsetParent !== null);
 					pairEls.forEach((el) => {
 						gsap.fromTo(el,
-							{ y: 20 }, // mobile números, ajustables a mano
+							{ y: 20 }, // mobile-specific values, tuned by eye
 							{
 								y: -60,
 								ease: "none",
@@ -361,7 +361,6 @@ export default function AboutTrioReveal() {
 				<div className="trio-rise overflow-hidden mask-[linear-gradient(to_bottom,transparent,black_12%,black_65%,transparent)] relative w-[40vw] h-[55.6vw]">
 					<Image
 						src="/vvook-trio-desktop.jpg"
-						priority
 						alt="Three Vvook models"
 						fill
 						sizes="40vw"
@@ -397,14 +396,14 @@ export default function AboutTrioReveal() {
 									<br/>
 									SELECTIVE.
 								</p>
-								{/* este título tiene una línea más que el del par 1 (4 vs 3) — se compensa sumando
-									una line-height de font-title (0.85 × --text-step-2) al offset compartido,
-									para que el hueco título→párrafo quede igual en los dos pares a cualquier ancho */}
+								{/* this title has one more line than pair 1's (4 vs 3) — compensated by adding
+									one font-title line-height (0.85 × --text-step-2) to the shared offset,
+									so the title-to-paragraph gap stays equal between both pairs at any width */}
 								<p className="absolute left-[clamp(251.1px,24.54vw,471px)] top-[calc(clamp(128.6px,12.57vw,241.2px)+(var(--text-step-2)*0.85))] font-body text-[14px] text-black max-w-[clamp(203.2px,19.84vw,300px)]">
 									WE SUPPORT OUR MODELS FROM THEIR FIRST STEPS, POSITION THEM THOUGHTFULLY IN THE GERMAN AND INTERNATIONAL MARKET, AND STAY CLOSE AND HONEST WITH THE PEOPLE WE REPRESENT
 								</p>
 							</div>
-							<div aria-hidden="true" />  {/* el gap de ARRIBA de este genera el "silencio" antes de que vuelva el par 1 */}
+							<div aria-hidden="true" />  {/* the gap ABOVE this one creates the "silence" before pair 1 comes back around */}
 
 						</div>
 					</div>

@@ -29,10 +29,14 @@ html, body { background-color: var(--color-vvook-black); }
 	--text-step-3:  clamp(2.25rem,   1.3333rem + 4.0741vw, 5rem);     /* 36 → 80px */
 	--text-display: clamp(4rem,      -0.6667rem + 20.7407vw, 18rem); /* 64 → 288px */
 
-	--text-step-menu:       clamp(0.625rem, 0.5417rem + 0.3704vw, 0.875rem); /* 10 → 14px */
+	--text-step-menu:       clamp(0.75rem, 0.7083rem + 0.1852vw, 0.875rem); /* 12 → 14px */
 	--text-step-boris-name: clamp(1.5rem,   1.3333rem + 0.7407vw, 2rem);     /* 24 → 32px */
 
 	--spacing-gutter: clamp(1.00rem, 0.21rem + 3.162vw, 4.00rem);
+	--spacing-space-s:  clamp(0.75rem, 0.6667rem + 0.3704vw, 1rem);   /* 12 → 16px */
+	--spacing-space-m:  clamp(1.5rem,  1.1667rem + 1.4815vw, 2.5rem); /* 24 → 40px */
+	--spacing-space-l:  clamp(3rem,    2rem      + 4.4444vw, 6rem);   /* 48 → 96px */
+	--spacing-space-xl: clamp(5rem,    3.3333rem + 7.4074vw, 10rem);  /* 80 → 160px */
 	--spacing-hero-gap-mobile: 165px;
 	--spacing-hero-gap-tablet: 120px;
 	--spacing-hero-gap-desktop: 15.54vw;
