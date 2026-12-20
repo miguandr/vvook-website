@@ -102,8 +102,7 @@ export default defineType({
 			name: 'instagram',
 			title: 'Instagram',
 			type: 'url',
-			description: 'The full link, e.g. https://instagram.com/username',
-			validation: (Rule) => Rule.required()
+			description: 'The full link, e.g. https://instagram.com/username'
 		}),
 	],
 	preview: {
