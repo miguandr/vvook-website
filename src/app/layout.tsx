@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { SITE_URL } from "@/lib/site";
 import { Playfair_Display } from "next/font/google";
 import { Anonymous_Pro } from "next/font/google";
 import "./globals.css";
@@ -19,9 +20,10 @@ const anonymousPro = Anonymous_Pro({
 
 
 export const metadata: Metadata = {
-  title: "Vvook Management",
-  description: "Berlin based talent management",
-  authors: [{ name: "Miguel Andrade" }],
+	metadataBase: new URL(SITE_URL),
+	title: "Vvook Management",
+	description: "Berlin based talent management",
+	authors: [{ name: "Miguel Andrade" }],
 };
 
 export const viewport: Viewport = {

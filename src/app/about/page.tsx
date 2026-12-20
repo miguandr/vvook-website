@@ -1,6 +1,12 @@
 import AboutHeroReveal from "@/components/AboutHeroReveal"
 import AboutTrioReveal from "@/components/AboutTrioReveal"
 import AboutFounderReveal from "@/components/AboutFounderReveal"
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+	title: "About — Vvook Management",
+	description: "Vvook Management is a Berlin-based model agency representing a diverse range of talents.",
+};
 
 export default function About() {
 	return (

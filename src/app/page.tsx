@@ -16,6 +16,8 @@ export const viewport: Viewport = {
 	themeColor: "#faff00",
 };
 
+export const revalidate = 60;
+
 export default async function Home() {
 	const talents = (await getHomepageTalents()).filter(hasPhoto);
 	const desktopColumns = pickColumnCount(talents.length, 4);
@@ -48,6 +50,7 @@ export default async function Home() {
 
   return (
       <main className="bg-vvook-yellow text-vvook-black min-h-screen pt-24 md:pt-43 lg:pt-62">
+		<h1 className="sr-only">Vvook Management — Berlin-based model agency</h1>
 		<CardReveal />
 		{/* Mobile: 2 columns */}
 		<div className="grid grid-cols-2 gap-4 md:hidden">
